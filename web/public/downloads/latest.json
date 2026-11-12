@@ -1,9 +1,9 @@
 {
-  "build" : 3,
-  "notes" : "Blur levels, monthly hours and automatic updates",
-  "publishedAt" : "2026-11-12T01:15:32.179Z",
-  "sha256" : "3fc8a840275beb03893d37ca17d3734bb79c6b407837441b45ce795333694cf7",
-  "signature" : "tLDmBZMv3aRlWqE1LVFWUHKJD+M9OT5RaoAuqu/hJezgZ9/OuA6fzb9YAiLcObyM2e2BqDh6NTWBxIVWXyN2AA==",
-  "url" : "https://workpulse.amanahworks.com/downloads/WorkPulse-1.1.0.zip",
-  "version" : "1.1.0"
+  "build" : 4,
+  "notes" : "Explains why you were signed out (account deactivated or organization deleted)",
+  "publishedAt" : "2026-11-12T07:27:14.567Z",
+  "sha256" : "0d3fbae6b8c1e2443235653fa556c5fe3e70a75d03c2fb3d7fb4170388b463fb",
+  "signature" : "DIFlCVTwMvyaxEG0HY06EbU8JqBedeO9+QK/0SK89qHF5lXkz8uP8f+OxFl5kozAefqEVLMUlq77P8oYUM1cAQ==",
+  "url" : "https://workpulse.amanahworks.com/downloads/WorkPulse-1.1.1.zip",
+  "version" : "1.1.1"
 }

@@ -37,6 +37,17 @@ struct LoginView: View {
         VStack(alignment: .leading, spacing: 12) {
             Brand(size: 22)
             Text("Sign in to start tracking your work time.").font(.callout).foregroundStyle(.secondary)
+            if let notice = model.signOutNotice {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("You have been signed out").fontWeight(.semibold)
+                    Text(notice).fixedSize(horizontal: false, vertical: true)
+                }
+                .font(.callout)
+                .padding(8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.orange.opacity(0.15), in: RoundedRectangle(cornerRadius: 6))
+                .accessibilityIdentifier("signOutNotice")
+            }
             LabeledField("Server URL") { TextField("http://localhost:4000", text: $model.serverURL).textContentType(.URL) }
             LabeledField("Email") { TextField("you@company.com", text: $email).textContentType(.username) }
             LabeledField("Password") { SecureField("Password", text: $password).textContentType(.password) }

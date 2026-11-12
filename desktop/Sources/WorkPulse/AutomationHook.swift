@@ -82,6 +82,7 @@ final class AutomationHook {
             "org": model.org?.name ?? NSNull(),
             "serverURL": model.serverURL,
             "loginError": model.loginError ?? NSNull(),
+            "signOutNotice": model.signOutNotice ?? NSNull(),
             "projects": model.projects.map(\.name),
             "selectedProject": model.projects.first { $0.id == model.selectedProjectId }?.name ?? NSNull(),
             "running": s.running,

@@ -44,7 +44,8 @@ public final class Tracker {
     public var onChange: (() -> Void)?
     public var onIdle: ((IdleInfo) -> Void)?
     public var onWarning: ((String) -> Void)?
-    public var onUnauthorized: (() -> Void)?
+    /// The session was rejected (401); the argument is the server's reason, shown on the login screen.
+    public var onUnauthorized: ((String) -> Void)?
 
     public private(set) var settings = TrackerSettings()
     public private(set) var projects: [Project] = []
@@ -495,7 +496,7 @@ public final class Tracker {
             }
             setOnline(true)
         } catch let err as APIError where err.status == 401 {
-            onUnauthorized?()
+            onUnauthorized?(err.message)
         } catch {
             setOnline(false)
         }
@@ -509,7 +510,7 @@ public final class Tracker {
             if let s = try await api.heartbeat(current) { configure(settings: s) }
             setOnline(true)
         } catch let err as APIError where err.status == 401 {
-            onUnauthorized?()
+            onUnauthorized?(err.message)
         } catch {
             setOnline(false)
         }

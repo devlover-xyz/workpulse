@@ -254,7 +254,7 @@ final class TrackerTests: XCTestCase {
         api.entryError = APIError(status: 401, message: "expired")
         let h = Harness(api: api)
         var unauthorized = false
-        h.tracker.onUnauthorized = { unauthorized = true }
+        h.tracker.onUnauthorized = { _ in unauthorized = true }
         h.tracker.start(nil)
         await h.tracker.flush()
         XCTAssertTrue(unauthorized)

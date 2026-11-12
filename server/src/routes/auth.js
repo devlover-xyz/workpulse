@@ -42,7 +42,9 @@ export async function authMiddleware(c, next) {
   }
   const db = c.get('db');
   const user = await db.get('SELECT * FROM users WHERE id = ?', payload.sub);
-  if (!user || !user.active) throw new HttpError(401, 'Account is not active');
+  // Shown to the user when the desktop app signs them out, so say why.
+  if (!user) throw new HttpError(401, 'Your account no longer exists. The organization may have been deleted by its owner.');
+  if (!user.active) throw new HttpError(401, 'Your account has been deactivated by your organization. Contact your manager.');
   c.set('user', user);
   c.set('org', await db.get('SELECT * FROM orgs WHERE id = ?', user.org_id));
   await next();

@@ -24,6 +24,8 @@ final class AppModel: ObservableObject {
     @Published var org: OrgInfo?
     @Published var serverURL: String
     @Published var loginError: String?
+    /// Why the app signed the user out on its own (deleted / deactivated account, expired session).
+    @Published var signOutNotice: String?
     @Published var busy = false
     @Published var selectedProjectId = ""   // "" = no project
 
@@ -71,6 +73,7 @@ final class AppModel: ObservableObject {
     func login(email: String, password: String) async {
         busy = true
         loginError = nil
+        signOutNotice = nil
         defer { busy = false }
         let client = APIClient(baseURL: serverURL)
         do {
@@ -100,7 +103,7 @@ final class AppModel: ObservableObject {
         )
         tracker.onChange = { [weak self] in self?.refresh() }
         tracker.onIdle = { [weak self] _ in self?.onIdle?() }
-        tracker.onUnauthorized = { [weak self] in Task { await self?.logout() } }
+        tracker.onUnauthorized = { [weak self] reason in Task { await self?.logout(reason: reason) } }
         tracker.onWarning = { NSLog("WorkPulse: \($0)") }
         self.tracker = tracker
 
@@ -113,7 +116,7 @@ final class AppModel: ObservableObject {
             saveConfig()
             tracker.configure(settings: cfg.settings, projects: cfg.projects)
         } catch let err as APIError where err.status == 401 {
-            await logout()
+            await logout(reason: err.message)
             return
         } catch {
             // Offline start: use the last known projects / settings.
@@ -169,7 +172,8 @@ final class AppModel: ObservableObject {
         timers = []
     }
 
-    func logout() async {
+    /// Signs out. `reason` is set when the server ended the session rather than the user.
+    func logout(reason: String? = nil) async {
         stopTimers()
         if let tracker {
             await tracker.shutdown(timeout: 3)
@@ -181,6 +185,7 @@ final class AppModel: ObservableObject {
         state = TrackerState()
         config = SavedConfig(serverURL: config.serverURL)
         saveConfig()
+        signOutNotice = reason
         screen = .login
     }
 
