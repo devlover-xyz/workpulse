@@ -199,6 +199,19 @@ final class TrackerTests: XCTestCase {
         XCTAssertEqual(h.api.screenshots.first?.app, "Code")
     }
 
+    func testScreenshotWindowsFollowTheDashboardsTenMinuteSlots() async {
+        // Timer started mid-slot (02:03): the first shot falls in the rest of 02:00–02:10, then one per slot.
+        let h = Harness()
+        h.now = T0 + 3 * 60
+        h.tracker.start(nil)
+        await h.run(37 * 60, awaitShots: true)
+        h.tracker.stop()
+        await h.tracker.flush()
+        XCTAssertEqual(h.api.screenshots.map(\.takenAt), [
+            "2026-11-10T02:06:30.000Z", "2026-11-10T02:15:00.000Z", "2026-11-10T02:25:00.000Z", "2026-11-10T02:35:00.000Z",
+        ])
+    }
+
     func testRespectsDisabledAndUnblurredScreenshots() async {
         let off = Harness(settings: { $0.screenshotsEnabled = false })
         off.tracker.start(nil)

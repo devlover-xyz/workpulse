@@ -405,10 +405,13 @@ public final class Tracker {
 
     // MARK: Screenshots
 
+    /// One screenshot at a random moment in each clock-aligned window (e.g. 18:10–18:20), so every
+    /// 10-minute slot on the dashboard timeline gets exactly one. Windows that started before the
+    /// timer did are shortened to the part that is left.
     func scheduleScreenshot(from t: Double) {
         let interval = settings.screenshotIntervalMin * Self.minute
-        shotWindowEnd = t + interval
-        nextShotAt = t + (random() * interval).rounded(.down)
+        shotWindowEnd = ((t / interval).rounded(.down) + 1) * interval
+        nextShotAt = t + (random() * (shotWindowEnd - t)).rounded(.down)
     }
 
     func maybeScreenshot(_ now: Double) {
