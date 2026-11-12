@@ -5,7 +5,6 @@ import {
 
 const ENTRY_SELECT = `
   SELECT e.*, u.name AS user_name, p.name AS project_name, p.color AS project_color,
-    CAST((julianday(e.end_at) - julianday(e.start_at)) * 86400 + 0.5 AS INTEGER) AS duration_seconds,
     (SELECT SUM(active_seconds) FROM activity a WHERE a.entry_id = e.id) AS active_seconds,
     (SELECT SUM(total_seconds) FROM activity a WHERE a.entry_id = e.id) AS sampled_seconds
   FROM time_entries e
@@ -15,7 +14,8 @@ const ENTRY_SELECT = `
 function decorate(e) {
   const pct = e.sampled_seconds ? Math.round((100 * e.active_seconds) / e.sampled_seconds) : null;
   const { active_seconds, sampled_seconds, ...rest } = e;
-  return { ...rest, activity_pct: pct };
+  const duration_seconds = Math.round((Date.parse(e.end_at) - Date.parse(e.start_at)) / 1000);
+  return { ...rest, duration_seconds, activity_pct: pct };
 }
 
 const CONTENT_TYPES = { png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp' };
@@ -58,7 +58,7 @@ export function entryRoutes() {
     }
     if (q.project_id) { where.push('e.project_id = ?'); params.push(q.project_id); }
     if (q.source) { where.push('e.source = ?'); params.push(q.source); }
-    const rows = await c.get('db').all(`${ENTRY_SELECT} WHERE ${where.join(' AND ')} ORDER BY e.start_at DESC LIMIT 2000`, ...params);
+    const rows = await c.get('db').all(`${ENTRY_SELECT} WHERE ${where.join(' AND ')} ORDER BY e.start_at DESC, e.id DESC LIMIT 2000`, ...params);
     return c.json(rows.map(decorate));
   });
 

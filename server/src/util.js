@@ -97,6 +97,15 @@ export function tzFromQuery(q) {
   return tz;
 }
 
+/**
+ * The ON CONFLICT clause of an upsert, in the database's dialect.
+ * keys: the unique key columns; cols: the columns to overwrite with the new row's values.
+ */
+export function upsertSql(db, keys, cols) {
+  if (db.dialect === 'mysql') return `ON DUPLICATE KEY UPDATE ${cols.map((c) => `${c} = VALUES(${c})`).join(', ')}`;
+  return `ON CONFLICT (${keys.join(', ')}) DO UPDATE SET ${cols.map((c) => `${c} = excluded.${c}`).join(', ')}`;
+}
+
 export const isManager = (u) => u.role === 'owner' || u.role === 'manager';
 
 export function requireManager(user) {

@@ -27,7 +27,20 @@ bun run desktop     # build & buka WorkPulse.app (ikon/timer muncul di menu bar)
 
 Mode pengembangan (dua terminal): `bun run dev:server` (API :4000, auto-reload) dan `bun run dev:web` (Vite :5173, proxy ke :4000).
 
-Variabel lingkungan server: `PORT`, `DATA_DIR`, `DB_FILE`, `JWT_SECRET` (wajib di production), contoh:
+### Database: MySQL atau SQLite
+
+Kalau `DATABASE_URL` diisi, server memakai MySQL 8 / MariaDB 10.5+ (skema di `server/migrations-mysql/`, dibuat
+otomatis saat start). Kalau kosong, server memakai file SQLite di `DATA_DIR` (praktis untuk development).
+
+```bash
+DATABASE_URL=mysql://workpulse:password@127.0.0.1:3306/workpulse bun run start
+```
+
+Memindahkan data SQLite lama ke MySQL (sekali saja; skrip menolak jalan kalau database MySQL sudah berisi data):
+`DATABASE_URL=mysql://… bun server/src/migrate-to-mysql.js data/workpulse.db`.
+Test API terhadap MySQL (database sementara dibuat lalu dihapus): `TEST_DATABASE_URL=mysql://root@127.0.0.1:3306 bun test`.
+
+Variabel lingkungan server: `PORT`, `DATA_DIR`, `DB_FILE`, `DATABASE_URL`, `JWT_SECRET` (wajib di production), contoh:
 `JWT_SECRET=rahasia-panjang PORT=8080 bun run start`. Server juga tetap jalan di Node 22+: `node server/src/index.js`.
 
 `desktop/scripts/build-app.sh` menghasilkan `desktop/build/WorkPulse.app` (~1,2 MB). Salin ke `/Applications` untuk dipakai sehari-hari.
@@ -37,7 +50,7 @@ Beri izin *Screen Recording* (screenshot) dan *Automation* (domain browser) saat
 
 Server produksi yang sama dengan amphuri-web-v2, BTU, dan DSL. WorkPulse berjalan sebagai container Docker
 yang hanya mendengarkan `127.0.0.1:4100`; Nginx server (vhost `/etc/nginx/conf.d/workpulse.conf`) meneruskan
-`workpulse.amanahworks.com` ke sana, HTTPS oleh Certbot. Data (SQLite + screenshot) di volume `workpulse-data`.
+`workpulse.amanahworks.com` ke sana, HTTPS oleh Certbot. Database di MySQL server (`DATABASE_URL` di `/opt/workpulse/.env`, host `host.docker.internal`); screenshot di volume `workpulse-data`.
 
 1. DNS (Cloudflare, zone amanahworks.com): record **A** `workpulse` → `154.26.139.37`.
 2. Konfigurasi: `.deploy.conf` (contoh `.deploy.conf.example`, key SSH `~/.ssh/amanahcodeworks`).

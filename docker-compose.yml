@@ -1,4 +1,4 @@
-# WorkPulse (Bun + SQLite) — bound to localhost only; the host's Nginx terminates HTTPS and
+# WorkPulse (Bun + MySQL, or SQLite when DATABASE_URL is empty) — bound to localhost only; the host's Nginx terminates HTTPS and
 # proxies workpulse.amanahworks.com to it (deploy/nginx/workpulse.conf).
 services:
   app:
@@ -8,8 +8,13 @@ services:
     restart: unless-stopped
     environment:
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+      # mysql://user:pass@host.docker.internal:3306/workpulse — the MySQL server on the host.
+      # Empty = SQLite file in the data volume.
+      DATABASE_URL: ${DATABASE_URL:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
-      - workpulse-data:/data          # SQLite database + screenshots
+      - workpulse-data:/data          # screenshots (+ SQLite database when not using MySQL)
     ports:
       - "127.0.0.1:${APP_PORT:-4100}:4000"
     logging:

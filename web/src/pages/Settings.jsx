@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useSession } from '../App.jsx';
 import { api } from '../lib/api.js';
-import { ErrorBox, PageHeader } from '../components/ui.jsx';
+import { ErrorBox, Modal, PageHeader } from '../components/ui.jsx';
 
 function Toggle({ label, hint, checked, onChange }) {
   return (
@@ -68,8 +68,55 @@ function NumberRow({ label, hint, value, min, max, onChange }) {
   );
 }
 
+function DeleteOrgModal({ orgName, onClose, onDeleted }) {
+  const [confirmName, setConfirmName] = useState('');
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+
+  async function submit(e) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      await api('/org', { method: 'DELETE', body: { confirm_name: confirmName, password } });
+      onDeleted();
+    } catch (err) {
+      setError(err.message);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal title="Delete organization" onClose={onClose}>
+      <form className="form" onSubmit={submit}>
+        <p>
+          This permanently deletes <strong>{orgName}</strong> with every member account, project, time entry,
+          activity record and screenshot. Desktop apps will be signed out. This cannot be undone.
+        </p>
+        <ErrorBox error={error} />
+        <label>
+          Type <strong>{orgName}</strong> to confirm
+          <input value={confirmName} onChange={(e) => setConfirmName(e.target.value)} aria-label="Organization name to confirm" autoComplete="off" required />
+        </label>
+        <label>
+          Your password
+          <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} aria-label="Your password" autoComplete="current-password" required />
+        </label>
+        <div className="modal-foot">
+          <button type="button" className="btn" onClick={onClose}>Cancel</button>
+          <button className="btn danger" disabled={busy || confirmName !== orgName || !password}>
+            {busy ? 'Deleting…' : 'Delete organization permanently'}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
 export default function Settings() {
-  const { org, setSession, user } = useSession();
+  const { org, setSession, user, signOut } = useSession();
+  const [deleting, setDeleting] = useState(false);
   const [name, setName] = useState(org.name);
   const [s, setS] = useState(org.settings);
   const [msg, setMsg] = useState(null);
@@ -130,6 +177,17 @@ export default function Settings() {
         </section>
         <div><button className="btn primary">Save settings</button></div>
       </form>
+      <section className="card danger-zone settings">
+        <h2>Danger zone</h2>
+        <div className="toggle-row">
+          <div>
+            <div>Delete organization</div>
+            <div className="muted small">Permanently removes the organization, all member accounts and all tracked data.</div>
+          </div>
+          <button type="button" className="btn danger" onClick={() => setDeleting(true)}>Delete organization…</button>
+        </div>
+      </section>
+      {deleting && <DeleteOrgModal orgName={org.name} onClose={() => setDeleting(false)} onDeleted={signOut} />}
     </>
   );
 }

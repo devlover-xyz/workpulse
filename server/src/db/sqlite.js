@@ -16,6 +16,7 @@ export function openSqlite(file) {
   }
   const norm = (row) => (row ? { ...row } : null);
   return {
+    dialect: 'sqlite',
     raw: db,
     async get(sql, ...params) { return norm(db.prepare(sql).get(...params)); },
     async all(sql, ...params) { return db.prepare(sql).all(...params).map(norm); },
@@ -31,5 +32,6 @@ export function openSqlite(file) {
         throw err;
       }
     },
+    async close() { db.close(); },
   };
 }

@@ -4,7 +4,7 @@ import {
   requireManager, requireOwner, isManager, readJson,
 } from '../util.js';
 import { validateEmail, validatePassword } from './auth.js';
-import { hashPassword } from '../password.js';
+import { hashPassword, verifyPassword } from '../password.js';
 
 const COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 
@@ -38,6 +38,38 @@ export function orgRoutes() {
     }
     const updated = await db.get('SELECT * FROM orgs WHERE id = ?', org.id);
     return c.json({ id: updated.id, name: updated.name, settings: orgSettings(updated) });
+  });
+
+  // Permanently deletes the organization with all its members, time, activity and screenshots.
+  // Owner only; requires the owner's password and the organization's exact name.
+  r.delete('/org', async (c) => {
+    const me = c.get('user');
+    requireOwner(me);
+    const db = c.get('db');
+    const org = c.get('org');
+    const b = await readJson(c);
+    if (b.confirm_name !== org.name) throw new HttpError(400, 'Type the organization name exactly to confirm');
+    // 403, not 401: a wrong password must not sign the owner out of the dashboard.
+    if (typeof b.password !== 'string' || !(await verifyPassword(b.password, me.password_hash))) {
+      throw new HttpError(403, 'Incorrect password');
+    }
+    const files = await db.all('SELECT file FROM screenshots WHERE org_id = ?', org.id);
+    const ofOrgUsers = 'user_id IN (SELECT id FROM users WHERE org_id = ?)';
+    await db.batch([
+      [`DELETE FROM screenshots WHERE org_id = ? OR ${ofOrgUsers}`, [org.id, org.id]],
+      [`DELETE FROM app_usage WHERE ${ofOrgUsers}`, [org.id]],
+      [`DELETE FROM activity WHERE ${ofOrgUsers}`, [org.id]],
+      ['DELETE FROM time_entries WHERE org_id = ?', [org.id]],
+      ['DELETE FROM projects WHERE org_id = ?', [org.id]],
+      ['DELETE FROM users WHERE org_id = ?', [org.id]],
+      ['DELETE FROM orgs WHERE id = ?', [org.id]],
+    ]);
+    // Files go after the commit: a failed delete leaves orphaned images, never orphaned rows.
+    const storage = c.get('storage');
+    for (const { file } of files) {
+      await storage.delete(file).catch((err) => console.error(`Could not delete screenshot ${file}:`, err));
+    }
+    return c.body(null, 204);
   });
 
   // ---------- Members ----------
@@ -127,7 +159,7 @@ export function orgRoutes() {
     const name = str(b.name, 'name', { max: 120 });
     const color = b.color ?? '#4f46e5';
     if (!COLOR_RE.test(color)) throw new HttpError(400, 'color must be a hex color like #4f46e5');
-    if (await db.get('SELECT 1 AS x FROM projects WHERE org_id = ? AND name = ? COLLATE NOCASE AND archived = 0', me.org_id, name)) {
+    if (await db.get('SELECT 1 AS x FROM projects WHERE org_id = ? AND LOWER(name) = LOWER(?) AND archived = 0', me.org_id, name)) {
       throw new HttpError(409, 'A project with this name already exists');
     }
     const id = uid();

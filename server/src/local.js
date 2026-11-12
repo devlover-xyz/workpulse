@@ -1,11 +1,12 @@
-// Local / self-hosted server on Bun: SQLite file + screenshots folder + the built web dashboard.
+// Local / self-hosted server on Bun: database (SQLite file, or a MySQL adapter passed as `db`)
+// + screenshots folder + the built web dashboard.
 import path from 'node:path';
 import { createApp } from './app.js';
 import { openSqlite } from './db/sqlite.js';
 import { fileStorage } from './storage/file.js';
 
-export function createLocalServer({ dbFile, dataDir, jwtSecret, webDist, port = 4000 }) {
-  const db = openSqlite(dbFile);
+export function createLocalServer({ db: givenDb, dbFile, dataDir, jwtSecret, webDist, port = 4000 }) {
+  const db = givenDb ?? openSqlite(dbFile);
   const storage = fileStorage(path.join(dataDir, 'screenshots'));
   const api = createApp(() => ({ db, storage, jwtSecret }));
   const root = webDist ? path.resolve(webDist) : null;

@@ -211,7 +211,7 @@ export function reportRoutes() {
     const screenshots = await db.all(
       `SELECT s.id, s.user_id, s.taken_at, s.app, s.activity_pct, s.blurred, u.name AS user_name
        FROM screenshots s JOIN users u ON u.id = s.user_id
-       WHERE ${shotScope.sql} AND s.taken_at >= ? AND s.taken_at < ? ORDER BY s.taken_at DESC LIMIT 8`,
+       WHERE ${shotScope.sql} AND s.taken_at >= ? AND s.taken_at < ? ORDER BY s.taken_at DESC, s.id DESC LIMIT 8`,
       ...shotScope.params, from, to
     );
     return c.json({

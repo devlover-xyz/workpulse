@@ -5,9 +5,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { createLocalServer } from '../src/local.js';
+import { openMysql } from '../src/db/mysql.js';
 
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
-let server, base, dataDir;
+let server, base, dataDir, db, mysqlDbName;
 
 async function call(method, url, { token, body } = {}) {
   const res = await fetch(base + url, {
@@ -32,12 +33,23 @@ before(async () => {
     base = `${process.env.API_URL}/api`;
     return;
   }
-  ({ server } = createLocalServer({ dbFile: ':memory:', dataDir, jwtSecret: 'test', port: 0 }));
+  // TEST_DATABASE_URL=mysql://root@127.0.0.1:3306 runs the suite against MySQL in a throwaway database.
+  if (process.env.TEST_DATABASE_URL) {
+    const url = new URL(process.env.TEST_DATABASE_URL);
+    mysqlDbName = `workpulse_test_${randomUUID().slice(0, 8)}`;
+    url.pathname = `/${mysqlDbName}`;
+    db = await openMysql(url.toString(), { createDatabase: true });
+  }
+  ({ server } = createLocalServer({ db, dbFile: ':memory:', dataDir, jwtSecret: 'test', port: 0 }));
   base = `http://127.0.0.1:${server.port}/api`;
 });
 
-after(() => {
+after(async () => {
   server?.stop(true);
+  if (mysqlDbName) {
+    await db.pool.query(`DROP DATABASE \`${mysqlDbName}\``);
+    await db.close();
+  }
   fs.rmSync(dataDir, { recursive: true, force: true });
 });
 
@@ -272,4 +284,34 @@ test('other organizations are fully isolated', async () => {
   assert.equal((await call('PATCH', `/projects/${projectA.id}`, { token: other.token, body: { name: 'pwned' } })).status, 404);
   const sum = await call('GET', '/reports/summary?from=2026-11-10T00:00:00Z&to=2026-11-11T00:00:00Z', { token: other.token });
   assert.equal(sum.data.totals.seconds, 0);
+});
+
+test('only the owner can delete the organization, with password and name confirmation', async () => {
+  const org = (await call('POST', '/auth/register', { body: { orgName: 'Doomed Co', name: 'Dora', email: 'dora@doomed.test', password: 'password123' } })).data;
+  const mgr = await call('POST', '/members', { token: org.token, body: { name: 'Mo', email: 'mo@doomed.test', password: 'password123', role: 'manager' } });
+  assert.equal(mgr.status, 201);
+  const mo = (await call('POST', '/auth/login', { body: { email: 'mo@doomed.test', password: 'password123' } })).data;
+  const entryId = randomUUID();
+  await call('PUT', `/tracker/entries/${entryId}`, { token: mo.token, body: { start_at: '2026-11-10T09:00:00.000Z', end_at: '2026-11-10T10:00:00.000Z' } });
+  await call('POST', '/tracker/activity', { token: mo.token, body: { samples: [{ minute_at: '2026-11-10T09:00:00Z', entry_id: entryId, active_seconds: 30, total_seconds: 60 }] } });
+  await call('POST', '/tracker/apps', { token: mo.token, body: { usage: [{ hour_at: '2026-11-10T09:00:00Z', app: 'Xcode', seconds: 600 }] } });
+  const shot = await call('POST', '/tracker/screenshots', { token: mo.token, body: { id: randomUUID(), taken_at: '2026-11-10T09:30:00Z', entry_id: entryId, image: PNG } });
+  assert.equal(shot.status, 201);
+  const shotFile = path.join(dataDir, 'screenshots', org.org.id);
+  if (!process.env.API_URL) assert.equal(fs.readdirSync(shotFile).length, 1);
+
+  assert.equal((await call('DELETE', '/org', { token: mo.token, body: { confirm_name: 'Doomed Co', password: 'password123' } })).status, 403);
+  assert.equal((await call('DELETE', '/org', { token: org.token, body: { confirm_name: 'doomed co', password: 'password123' } })).status, 400);
+  assert.equal((await call('DELETE', '/org', { token: org.token, body: { confirm_name: 'Doomed Co', password: 'wrong-pass' } })).status, 403);
+  assert.equal((await call('GET', '/me', { token: org.token })).status, 200);
+
+  assert.equal((await call('DELETE', '/org', { token: org.token, body: { confirm_name: 'Doomed Co', password: 'password123' } })).status, 204);
+  assert.equal((await call('GET', '/me', { token: org.token })).status, 401);
+  assert.equal((await call('GET', '/me', { token: mo.token })).status, 401);
+  assert.equal((await call('POST', '/auth/login', { body: { email: 'dora@doomed.test', password: 'password123' } })).status, 401);
+  if (!process.env.API_URL) assert.equal(fs.readdirSync(shotFile).length, 0);
+  // The email is free again, and other organizations are untouched.
+  assert.equal((await call('POST', '/auth/register', { body: { orgName: 'Doomed Again', name: 'Dora', email: 'dora@doomed.test', password: 'password123' } })).status, 201);
+  assert.equal((await call('GET', '/me', { token: owner.token })).status, 200);
+  assert.ok((await call('GET', '/projects', { token: owner.token })).data.length > 0);
 });

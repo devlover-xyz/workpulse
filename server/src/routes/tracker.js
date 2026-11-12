@@ -1,11 +1,11 @@
 import { Hono } from 'hono';
-import { HttpError, nowIso, toIso, orgSettings, publicUser, readJson } from '../util.js';
+import { HttpError, nowIso, toIso, orgSettings, publicUser, readJson, upsertSql } from '../util.js';
 
 const ID_RE = /^[A-Za-z0-9-]{8,64}$/;
 const DATA_URL_RE = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/;
 const MAX_BATCH = 500;
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
-const MAX_PARAMS = 96; // keep multi-row statements well under SQLite parameter limits
+const MAX_PARAMS = 96; // keep multi-row statements well under the databases' parameter limits
 
 function checkId(id, field = 'id') {
   if (typeof id !== 'string' || !ID_RE.test(id)) throw new HttpError(400, `${field} is not a valid id`);
@@ -122,10 +122,10 @@ export function trackerRoutes() {
     for (const id of new Set(rows.map((x) => x[2]))) await assertEntryOwner(c, id);
     // Later samples for the same minute win (a multi-row upsert must not repeat a key).
     const unique = [...new Map(rows.map((x) => [x[1], x])).values()];
-    await c.get('db').batch(chunkedUpsert(
+    const db = c.get('db');
+    await db.batch(chunkedUpsert(
       'INSERT INTO activity (user_id, minute_at, entry_id, project_id, active_seconds, total_seconds)',
-      `ON CONFLICT (user_id, minute_at) DO UPDATE SET entry_id = excluded.entry_id, project_id = excluded.project_id,
-         active_seconds = excluded.active_seconds, total_seconds = excluded.total_seconds`,
+      upsertSql(db, ['user_id', 'minute_at'], ['entry_id', 'project_id', 'active_seconds', 'total_seconds']),
       6, unique
     ));
     return c.json({ stored: unique.length });
@@ -148,9 +148,10 @@ export function trackerRoutes() {
       ];
     });
     const unique = [...new Map(rows.map((x) => [`${x[1]}|${x[2]}|${x[3]}`, x])).values()];
-    await c.get('db').batch(chunkedUpsert(
+    const db = c.get('db');
+    await db.batch(chunkedUpsert(
       'INSERT INTO app_usage (user_id, hour_at, app, domain, seconds)',
-      'ON CONFLICT (user_id, hour_at, app, domain) DO UPDATE SET seconds = excluded.seconds',
+      upsertSql(db, ['user_id', 'hour_at', 'app', 'domain'], ['seconds']),
       5, unique
     ));
     return c.json({ stored: unique.length });
