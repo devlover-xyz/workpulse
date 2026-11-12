@@ -171,7 +171,7 @@ export default function Timeline() {
           <section className="card">
             <div className="card-head">
               <h2>Activity &amp; screenshots <span className="muted small">(10-minute slots)</span></h2>
-              {isManager && view.hours.length > 0 && (
+              {(isManager || userId === user.id) && view.hours.length > 0 && (
                 selecting ? (
                   <div className="row-actions">
                     <span className="muted small">{selected.size ? `${selected.size} slot${selected.size > 1 ? 's' : ''} selected` : 'Click slots or an hour to select'}</span>

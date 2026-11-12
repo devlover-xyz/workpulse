@@ -204,7 +204,7 @@ test('discarding idle time shrinks the entry and drops activity outside it', asy
   assert.equal(tl.data.entries[0].duration_seconds, 600);
 });
 
-test('managers can delete a range from the timeline: entries are split, activity and screenshots removed', async () => {
+test('members and managers can delete a range from the timeline: entries are split, activity and screenshots removed', async () => {
   const entryId = randomUUID();
   const start = Date.parse('2026-11-08T08:00:00.000Z');
   await call('PUT', `/tracker/entries/${entryId}`, { token: member.token, body: { start_at: iso(start), end_at: iso(start + H), running: false } });
@@ -216,8 +216,9 @@ test('managers can delete a range from the timeline: entries are split, activity
   const userId = member.user.id;
   const body = { user_id: userId, from: iso(start + 20 * 60000), to: iso(start + 30 * 60000) };
 
-  assert.equal((await call('POST', '/timeline/delete-range', { token: member.token, body })).status, 403);
-  const res = await call('POST', '/timeline/delete-range', { token: owner.token, body });
+  // Another member cannot delete someone else's time; the member themselves can.
+  assert.equal((await call('POST', '/timeline/delete-range', { token: member2.token, body })).status, 403);
+  const res = await call('POST', '/timeline/delete-range', { token: member.token, body });
   assert.equal(res.status, 200);
   assert.deepEqual(res.data, { entries: 1, screenshots: 1, seconds: 600 });
 

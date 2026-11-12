@@ -42,15 +42,22 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </dict>
 </plist>
 PLIST
-# macOS remembers privacy grants (Screen Recording, Automation) by the app's designated requirement.
-# An ad-hoc signature's default requirement is its cdhash, which changes with every build, so each
-# update silently lost the Screen Recording grant and macOS asked again. Pin the requirement to the
-# bundle identifier so grants survive updates. Set WP_CODESIGN_IDENTITY to sign with a real
-# certificate (e.g. "Developer ID Application: …") instead of ad-hoc.
-IDENTITY="${WP_CODESIGN_IDENTITY:--}"
-if [ "$IDENTITY" = "-" ]; then
-  codesign --force --sign - -r='designated => identifier "com.workpulse.desktop"' "$APP" || echo "warning: ad-hoc codesign failed"
+# macOS pins privacy grants (Screen Recording, Automation) of an ad-hoc signed app to its cdhash,
+# which changes with every build, so every update lost Screen Recording and macOS asked again.
+# Sign with a stable certificate instead: "WorkPulse Code Signing" (create it once with
+# scripts/make-codesign-cert.sh) or WP_CODESIGN_IDENTITY, e.g. a Developer ID certificate.
+IDENTITY="${WP_CODESIGN_IDENTITY:-}"
+if [ -z "$IDENTITY" ] && security find-certificate -c "WorkPulse Code Signing" >/dev/null 2>&1; then
+  IDENTITY="WorkPulse Code Signing"
+fi
+if [ -n "$IDENTITY" ]; then
+  codesign --force --sign "$IDENTITY" "$APP"
+  echo "Signed with \"$IDENTITY\""
+elif [ "${WP_ALLOW_ADHOC:-}" = "1" ] || [ "$CONFIG" = "debug" ]; then
+  codesign --force --sign - "$APP" >/dev/null 2>&1 || echo "warning: ad-hoc codesign failed"
+  echo "warning: ad-hoc signed: Screen Recording permission will not survive updates"
 else
-  codesign --force --options runtime --sign "$IDENTITY" "$APP" || echo "warning: codesign with $IDENTITY failed"
+  echo "error: no signing identity. Run scripts/make-codesign-cert.sh once (or set WP_ALLOW_ADHOC=1)." >&2
+  exit 1
 fi
 echo "Built $APP ($VERSION build $BUILD)"

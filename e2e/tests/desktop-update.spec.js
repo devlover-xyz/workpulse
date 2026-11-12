@@ -12,7 +12,7 @@ const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { retu
 
 function buildApp(outDir, version, build, publicKey) {
   execFileSync(path.join(DESKTOP, 'scripts/build-app.sh'), [], {
-    env: { ...process.env, OUT: outDir, WP_VERSION: version, WP_BUILD: String(build), WP_PUBLIC_KEY: publicKey },
+    env: { WP_ALLOW_ADHOC: '1', ...process.env, OUT: outDir, WP_VERSION: version, WP_BUILD: String(build), WP_PUBLIC_KEY: publicKey },
     stdio: 'ignore',
     timeout: 300000,
   });

@@ -181,12 +181,13 @@ export function entryRoutes() {
 
   // Delete everything tracked for one member in [from, to): entries are trimmed (or split when
   // the range falls in the middle), and activity minutes and screenshots inside it are removed.
-  // Managers only, like deleting tracked time. Hourly app usage cannot be split and is kept.
+  // Members may delete their own time, managers anyone's in the org. Hourly app usage cannot be
+  // split and is kept.
   r.post('/timeline/delete-range', async (c) => {
     const me = c.get('user');
-    requireManager(me);
     const db = c.get('db');
     const b = await readJson(c);
+    if (b.user_id && b.user_id !== me.id) requireManager(me);
     const from = toIso(b.from, 'from');
     const to = toIso(b.to, 'to');
     if (to <= from) throw new HttpError(400, '"to" must be after "from"');
