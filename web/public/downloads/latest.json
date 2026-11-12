@@ -1,9 +1,9 @@
 {
-  "build" : 5,
-  "notes" : "Screenshots: no more repeated Screen Recording prompts; the permission now survives updates",
-  "publishedAt" : "2026-11-12T10:17:24.269Z",
-  "sha256" : "8818a7dba9783bffcc8fca3397f83deada9dbfd01fd8bb9a45368ac140c30540",
-  "signature" : "BfFopZOrNNF6VEZ0/a2twHzsZkD7ZWOHAQ0rGS9GQmqlW2nH4wzRQBWd6T3F5AZ6V5tDKsP46PWpom7iyzxZCA==",
-  "url" : "https://workpulse.amanahworks.com/downloads/WorkPulse-1.1.2.zip",
-  "version" : "1.1.2"
+  "build" : 6,
+  "notes" : "Signed with a stable certificate: Screen Recording permission now survives updates (grant it once more after this update)",
+  "publishedAt" : "2026-11-12T11:12:51.854Z",
+  "sha256" : "715e5fb31cc60a8c7eaca324f5da76e57ef9275350bec9ded8462240baee9adc",
+  "signature" : "wICOtx+nj15nLQ84nNdd0XL8tJD5L9w9gIQXFI29IRFx+xqh57iMsV/4YHhpRGZ1pKG7vQLTfLYMsoyokdPEDA==",
+  "url" : "https://workpulse.amanahworks.com/downloads/WorkPulse-1.1.3.zip",
+  "version" : "1.1.3"
 }
