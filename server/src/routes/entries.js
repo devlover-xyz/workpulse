@@ -179,6 +179,60 @@ export function entryRoutes() {
     return c.json({ user_id: userId, entries, activity, screenshots, apps });
   });
 
+  // Delete everything tracked for one member in [from, to): entries are trimmed (or split when
+  // the range falls in the middle), and activity minutes and screenshots inside it are removed.
+  // Managers only, like deleting tracked time. Hourly app usage cannot be split and is kept.
+  r.post('/timeline/delete-range', async (c) => {
+    const me = c.get('user');
+    requireManager(me);
+    const db = c.get('db');
+    const b = await readJson(c);
+    const from = toIso(b.from, 'from');
+    const to = toIso(b.to, 'to');
+    if (to <= from) throw new HttpError(400, '"to" must be after "from"');
+    if (Date.parse(to) - Date.parse(from) > 24 * 3600 * 1000) throw new HttpError(400, 'At most 24 hours can be deleted at once');
+    const member = await db.get('SELECT id, current_entry_id FROM users WHERE id = ? AND org_id = ?', b.user_id || me.id, me.org_id);
+    if (!member) throw new HttpError(404, 'Member not found');
+
+    const entries = await db.all(
+      `SELECT * FROM time_entries WHERE user_id = ? AND start_at < ? AND end_at > ?`, member.id, to, from
+    );
+    if (entries.some((e) => e.id === member.current_entry_id)) {
+      throw new HttpError(409, 'This range includes the running timer. Stop the timer first, then delete.');
+    }
+    const now = nowIso();
+    const stmts = [];
+    let removedSeconds = 0;
+    for (const e of entries) {
+      removedSeconds += (Math.min(Date.parse(e.end_at), Date.parse(to)) - Math.max(Date.parse(e.start_at), Date.parse(from))) / 1000;
+      const keepHead = e.start_at < from;
+      const keepTail = e.end_at > to;
+      if (keepHead && keepTail) {
+        const tailId = uid();
+        stmts.push(
+          [`INSERT INTO time_entries (id, org_id, user_id, project_id, start_at, end_at, source, status, note, reviewed_by, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [tailId, e.org_id, e.user_id, e.project_id, to, e.end_at, e.source, e.status, e.note, e.reviewed_by, e.created_at, now]],
+          ['UPDATE time_entries SET end_at = ?, updated_at = ? WHERE id = ?', [from, now, e.id]],
+          ['UPDATE activity SET entry_id = ? WHERE entry_id = ? AND minute_at >= ?', [tailId, e.id, to]],
+          ['UPDATE screenshots SET entry_id = ? WHERE entry_id = ? AND taken_at >= ?', [tailId, e.id, to]],
+        );
+      } else if (keepHead) {
+        stmts.push(['UPDATE time_entries SET end_at = ?, updated_at = ? WHERE id = ?', [from, now, e.id]]);
+      } else if (keepTail) {
+        stmts.push(['UPDATE time_entries SET start_at = ?, updated_at = ? WHERE id = ?', [to, now, e.id]]);
+      } else {
+        stmts.push(['DELETE FROM time_entries WHERE id = ?', [e.id]]);
+      }
+    }
+    stmts.push(['DELETE FROM activity WHERE user_id = ? AND minute_at >= ? AND minute_at < ?', [member.id, from, to]]);
+    const shots = await db.all('SELECT id, file FROM screenshots WHERE user_id = ? AND taken_at >= ? AND taken_at < ?', member.id, from, to);
+    stmts.push(['DELETE FROM screenshots WHERE user_id = ? AND taken_at >= ? AND taken_at < ?', [member.id, from, to]]);
+    await db.batch(stmts);
+    for (const s of shots) await c.get('storage').delete(s.file);
+    return c.json({ entries: entries.length, screenshots: shots.length, seconds: Math.round(removedSeconds) });
+  });
+
   // ---------- Screenshots ----------
   async function getScreenshot(c) {
     const user = c.get('user');

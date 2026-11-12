@@ -14,7 +14,12 @@ export default function Timeline() {
   const userId = params.get('user') || user.id;
   const date = params.get('date') || localDateStr();
   const [shot, setShot] = useState(null);
-  const update = (patch) => setParams({ user: userId, date, ...patch });
+  const [selecting, setSelecting] = useState(false);
+  const [selected, setSelected] = useState(() => new Set());
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState(null);
+  const update = (patch) => { stopSelecting(); setParams({ user: userId, date, ...patch }); };
 
   const { data, error, reload } = useAsync(() => api(`/timeline${qs({ ...range(date), user_id: userId })}`), [userId, date]);
 
@@ -42,8 +47,64 @@ export default function Timeline() {
     }
     for (const s of slots.values()) { active += s.active; sampled += s.total; }
     const maxApp = Math.max(1, ...data.apps.map((a) => a.seconds));
-    return { slots, hours, total, pct: sampled ? Math.round((100 * active) / sampled) : null, idle: sampled - active, maxApp };
+    // Day chart: one column per 10-minute slot, height and colour from that slot's activity.
+    const columns = Array.from({ length: DAY / SLOT }, (_, i) => {
+      const k = dayStart + i * SLOT;
+      const s = slots.get(k);
+      const pct = s && s.total ? Math.round((100 * s.active) / s.total) : null;
+      const tracked = data.entries.some((e) => Date.parse(e.start_at) < k + SLOT && Date.parse(e.end_at) > k);
+      return { k, pct, tracked: tracked || !!s };
+    });
+    return { slots, hours, columns, total, pct: sampled ? Math.round((100 * active) / sampled) : null, idle: sampled - active, maxApp };
   }, [data, dayStart]);
+
+  function stopSelecting() {
+    setSelecting(false);
+    setSelected(new Set());
+    setDeleteError(null);
+  }
+
+  function toggleSlots(keys) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      const allOn = keys.every((k) => next.has(k));
+      for (const k of keys) allOn ? next.delete(k) : next.add(k);
+      return next;
+    });
+  }
+
+  // Adjacent selected slots are merged so each contiguous block is one request.
+  function selectedRanges() {
+    const keys = [...selected].sort((a, b) => a - b);
+    const ranges = [];
+    for (const k of keys) {
+      const last = ranges[ranges.length - 1];
+      if (last && last.to === k) last.to = k + SLOT;
+      else ranges.push({ from: k, to: k + SLOT });
+    }
+    return ranges;
+  }
+
+  async function deleteSelected() {
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      for (const r of selectedRanges()) {
+        await api('/timeline/delete-range', {
+          method: 'POST',
+          body: { user_id: userId, from: new Date(r.from).toISOString(), to: new Date(r.to).toISOString() },
+        });
+      }
+      setConfirmDelete(false);
+      stopSelecting();
+    } catch (err) {
+      setDeleteError(err.message);
+      setConfirmDelete(false);
+    } finally {
+      setDeleting(false);
+      reload();
+    }
+  }
 
   async function deleteShot(s) {
     await api(`/screenshots/${s.id}`, { method: 'DELETE' });
@@ -73,7 +134,17 @@ export default function Timeline() {
 
           <section className="card">
             <h2>Day overview</h2>
-            <div className="daybar" aria-label="Time entries across the day">
+            <div className="daychart" role="img" aria-label="Activity per 10 minutes across the day">
+              {view.columns.map((col) => (
+                <div
+                  key={col.k}
+                  className={`daychart-col ${col.tracked ? (col.pct === null ? 'act-none' : activityClass(col.pct)) : 'off'}`}
+                  style={{ height: col.tracked ? `${col.pct === null ? 100 : Math.max(8, col.pct)}%` : undefined }}
+                  title={col.tracked ? `${fmtTime(new Date(col.k).toISOString())} · ${col.pct === null ? 'no activity data' : `${col.pct}% active`}` : undefined}
+                />
+              ))}
+            </div>
+            <div className="daybar thin" aria-label="Time entries across the day">
               {data.entries.map((e) => {
                 const s = Math.max(Date.parse(e.start_at), dayStart);
                 const en = Math.min(Date.parse(e.end_at), dayStart + DAY);
@@ -88,21 +159,50 @@ export default function Timeline() {
               })}
             </div>
             <div className="daybar-scale">{[0, 3, 6, 9, 12, 15, 18, 21, 24].map((h) => <span key={h}>{h}:00</span>)}</div>
+            <div className="daychart-legend muted small">
+              <span><i className="act-high" /> High (60%+)</span>
+              <span><i className="act-mid" /> Medium (30–59%)</span>
+              <span><i className="act-low" /> Low (&lt;30%)</span>
+              <span><i className="act-none" /> No activity data</span>
+              <span className="daychart-legend-entries">Bottom strip: time entries by project</span>
+            </div>
           </section>
 
           <section className="card">
-            <h2>Activity &amp; screenshots <span className="muted small">(10-minute slots)</span></h2>
+            <div className="card-head">
+              <h2>Activity &amp; screenshots <span className="muted small">(10-minute slots)</span></h2>
+              {isManager && view.hours.length > 0 && (
+                selecting ? (
+                  <div className="row-actions">
+                    <span className="muted small">{selected.size ? `${selected.size} slot${selected.size > 1 ? 's' : ''} selected` : 'Click slots or an hour to select'}</span>
+                    <button className="btn danger" disabled={!selected.size} onClick={() => setConfirmDelete(true)}>Delete selected</button>
+                    <button className="btn" onClick={stopSelecting}>Cancel</button>
+                  </div>
+                ) : <button className="btn" onClick={() => setSelecting(true)}>Delete time…</button>
+              )}
+            </div>
+            <ErrorBox error={deleteError} />
             {view.hours.length === 0 ? <Empty>No tracked activity on this day.</Empty> : (
               <div className="slots">
                 {view.hours.map((h) => (
                   <div className="slot-row" key={h}>
-                    <div className="slot-hour">{String(h).padStart(2, '0')}:00</div>
+                    {selecting ? (
+                      <button className="slot-hour select" onClick={() => toggleSlots([0, 1, 2, 3, 4, 5].map((i) => dayStart + h * 3600000 + i * SLOT).filter((k) => view.slots.has(k)))} title="Select this hour">
+                        {String(h).padStart(2, '0')}:00
+                      </button>
+                    ) : <div className="slot-hour">{String(h).padStart(2, '0')}:00</div>}
                     {[0, 1, 2, 3, 4, 5].map((i) => {
                       const k = dayStart + h * 3600000 + i * SLOT;
                       const s = view.slots.get(k);
                       const pct = s && s.total ? Math.round((100 * s.active) / s.total) : null;
                       return (
-                        <div className={`slot ${s ? '' : 'empty'}`} key={i}>
+                        <div
+                          className={`slot ${s ? '' : 'empty'} ${selecting && s ? 'selectable' : ''} ${selected.has(k) ? 'selected' : ''}`}
+                          key={i}
+                          onClickCapture={selecting && s ? (ev) => { ev.preventDefault(); ev.stopPropagation(); toggleSlots([k]); } : undefined}
+                          aria-pressed={selecting && s ? selected.has(k) : undefined}
+                        >
+                          {selecting && s && <span className="slot-check" aria-hidden="true">{selected.has(k) ? '✓' : ''}</span>}
                           {s?.shots[0] ? (
                             <button className="slot-shot" onClick={() => setShot(s.shots[0])} aria-label={`Open screenshot ${fmtTime(s.shots[0].taken_at)}`}>
                               <img src={screenshotUrl(s.shots[0].id)} alt="" loading="lazy" />
@@ -159,6 +259,23 @@ export default function Timeline() {
             </section>
           </div>
         </>
+      )}
+
+      {confirmDelete && (
+        <Modal title="Delete tracked time?" onClose={() => !deleting && setConfirmDelete(false)}>
+          <p>
+            This permanently deletes <strong>{fmtDuration(selected.size * SLOT / 1000)}</strong> of time
+            ({selectedRanges().map((r) => `${fmtTime(new Date(r.from).toISOString())}–${fmtTime(new Date(r.to).toISOString())}`).join(', ')}),
+            including its activity and screenshots. Entries that only partly overlap are trimmed or split.
+          </p>
+          <div className="modal-foot">
+            <span />
+            <div className="row-actions">
+              <button className="btn" disabled={deleting} onClick={() => setConfirmDelete(false)}>Cancel</button>
+              <button className="btn danger" disabled={deleting} onClick={deleteSelected}>{deleting ? 'Deleting…' : 'Delete'}</button>
+            </div>
+          </div>
+        </Modal>
       )}
 
       {shot && (

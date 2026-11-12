@@ -70,6 +70,9 @@ enum Sensors {
         if fake {
             image = gradient(width: 640, height: 400)
         } else {
+            // Without the permission, ScreenCaptureKit pops the "would like to record this computer's
+            // screen" alert on every attempt. Skip quietly; the menu shows a button to grant it.
+            guard CGPreflightScreenCaptureAccess() else { throw ScreenCaptureError.notPermitted }
             let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
             guard let display = content.displays.first else { return nil }
             let filter = SCContentFilter(display: display, excludingWindows: [])
@@ -128,5 +131,18 @@ enum Sensors {
     // MARK: Permissions
 
     static var hasScreenRecordingPermission: Bool { fake || CGPreflightScreenCaptureAccess() }
-    static func requestScreenRecordingPermission() { _ = CGRequestScreenCaptureAccess() }
+
+    /// macOS only shows the system prompt once; after that the user has to switch it on in
+    /// System Settings (and relaunch WorkPulse), so open that pane directly.
+    static func requestScreenRecordingPermission() {
+        if CGRequestScreenCaptureAccess() { return }
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {
+            NSWorkspace.shared.open(url)
+        }
+    }
+}
+
+enum ScreenCaptureError: LocalizedError {
+    case notPermitted
+    var errorDescription: String? { "Screen Recording permission is not granted" }
 }

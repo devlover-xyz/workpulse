@@ -204,6 +204,40 @@ test('discarding idle time shrinks the entry and drops activity outside it', asy
   assert.equal(tl.data.entries[0].duration_seconds, 600);
 });
 
+test('managers can delete a range from the timeline: entries are split, activity and screenshots removed', async () => {
+  const entryId = randomUUID();
+  const start = Date.parse('2026-11-08T08:00:00.000Z');
+  await call('PUT', `/tracker/entries/${entryId}`, { token: member.token, body: { start_at: iso(start), end_at: iso(start + H), running: false } });
+  const samples = Array.from({ length: 60 }, (_, i) => ({ minute_at: iso(start + i * 60000), entry_id: entryId, total_seconds: 60, active_seconds: 30 }));
+  await call('POST', '/tracker/activity', { token: member.token, body: { samples } });
+  for (const m of [5, 25, 45]) {
+    await call('POST', '/tracker/screenshots', { token: member.token, body: { id: randomUUID(), entry_id: entryId, taken_at: iso(start + m * 60000), image: PNG } });
+  }
+  const userId = member.user.id;
+  const body = { user_id: userId, from: iso(start + 20 * 60000), to: iso(start + 30 * 60000) };
+
+  assert.equal((await call('POST', '/timeline/delete-range', { token: member.token, body })).status, 403);
+  const res = await call('POST', '/timeline/delete-range', { token: owner.token, body });
+  assert.equal(res.status, 200);
+  assert.deepEqual(res.data, { entries: 1, screenshots: 1, seconds: 600 });
+
+  const tl = await call('GET', `/timeline?from=2026-11-08T00:00:00Z&to=2026-11-09T00:00:00Z`, { token: member.token });
+  assert.deepEqual(tl.data.entries.map((e) => [e.start_at, e.end_at]), [
+    [iso(start), iso(start + 20 * 60000)],
+    [iso(start + 30 * 60000), iso(start + H)],
+  ]);
+  assert.equal(tl.data.activity.length, 50);
+  assert.equal(tl.data.screenshots.length, 2);
+  const tail = tl.data.entries[1];
+  assert.ok(tl.data.activity.filter((a) => a.minute_at >= tail.start_at).every((a) => a.entry_id === tail.id));
+  assert.equal(tail.activity_pct, 50);
+
+  // Deleting a whole entry removes it.
+  await call('POST', '/timeline/delete-range', { token: owner.token, body: { ...body, from: iso(start - H), to: iso(start + 20 * 60000) } });
+  const tl2 = await call('GET', `/timeline?from=2026-11-08T00:00:00Z&to=2026-11-09T00:00:00Z`, { token: member.token });
+  assert.equal(tl2.data.entries.length, 1);
+});
+
 test('manual time: needs a note, cannot overlap, requires approval, managers approve', async () => {
   const day = Date.parse('2026-11-10T00:00:00.000Z');
   const base2 = { project_id: projectB.id, start_at: iso(day + 5 * H), end_at: iso(day + 7 * H) };

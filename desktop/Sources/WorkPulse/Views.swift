@@ -142,8 +142,14 @@ struct TrackerView: View {
             Text(privacyText).font(.caption2).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
 
             if model.settings.screenshotsEnabled && !Sensors.hasScreenRecordingPermission {
-                Button("Allow screen recording for screenshots…") { Sensors.requestScreenRecordingPermission() }
-                    .buttonStyle(.link).font(.caption)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Screenshots are paused: Screen Recording is not allowed for WorkPulse.")
+                        .font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+                    Button("Allow Screen Recording…") { Sensors.requestScreenRecordingPermission() }
+                        .buttonStyle(.link).font(.caption)
+                    Text("After switching it on, quit and reopen WorkPulse.")
+                        .font(.caption2).foregroundStyle(.secondary)
+                }
             }
 
             Divider()
