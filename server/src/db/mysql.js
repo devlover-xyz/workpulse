@@ -19,8 +19,22 @@ function statements(sqlText) {
     .filter(Boolean);
 }
 
+/** mysql://user:pass@host:3306/db[?socket=/var/run/mysqld/mysqld.sock] → mysql2 options. */
+function connectionOptions(url, { withDatabase = true } = {}) {
+  const u = new URL(url);
+  if (u.protocol !== 'mysql:') throw new Error('DATABASE_URL must start with mysql://');
+  const socketPath = u.searchParams.get('socket');
+  return {
+    ...(socketPath ? { socketPath } : { host: u.hostname || '127.0.0.1', port: Number(u.port || 3306) }),
+    user: decodeURIComponent(u.username),
+    password: decodeURIComponent(u.password),
+    ...(withDatabase ? { database: decodeURIComponent(u.pathname.replace(/^\//, '')) } : {}),
+    charset: 'utf8mb4_bin',
+  };
+}
+
 /**
- * @param {string} url mysql://user:pass@host:3306/database
+ * @param {string} url mysql://user:pass@host:3306/database, or ?socket=/path/to/mysqld.sock to use a unix socket
  * @param {{ createDatabase?: boolean }} opts createDatabase: create the database if missing (tests)
  */
 export async function openMysql(url, { createDatabase = false } = {}) {
@@ -29,17 +43,14 @@ export async function openMysql(url, { createDatabase = false } = {}) {
   if (!database) throw new Error('DATABASE_URL must include a database name, e.g. mysql://user:pass@host/workpulse');
 
   if (createDatabase) {
-    const serverUrl = new URL(url);
-    serverUrl.pathname = '/';
-    const admin = await mysql.createConnection(serverUrl.toString());
+    const admin = await mysql.createConnection(connectionOptions(url, { withDatabase: false }));
     await admin.query(`CREATE DATABASE IF NOT EXISTS \`${database.replace(/`/g, '')}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_bin`);
     await admin.end();
   }
 
   const pool = mysql.createPool({
-    uri: url,
+    ...connectionOptions(url),
     connectionLimit: Number(process.env.DB_POOL_SIZE || 10),
-    charset: 'utf8mb4_bin',
     decimalNumbers: true, // SUM() returns DECIMAL; the routes do arithmetic on it
     supportBigNumbers: false,
     dateStrings: true,

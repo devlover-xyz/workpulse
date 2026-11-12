@@ -8,13 +8,15 @@ services:
     restart: unless-stopped
     environment:
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
-      # mysql://user:pass@host.docker.internal:3306/workpulse — the MySQL server on the host.
+      # MySQL on the host, through its unix socket (no need to open MySQL to the Docker network):
+      #   mysql://workpulse:PASS@localhost/workpulse?socket=/var/run/mysqld/mysqld.sock
       # Empty = SQLite file in the data volume.
       DATABASE_URL: ${DATABASE_URL:-}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:
       - workpulse-data:/data          # screenshots (+ SQLite database when not using MySQL)
+      - ${MYSQL_SOCKET_DIR:-/var/run/mysqld}:/var/run/mysqld   # host MySQL socket
     ports:
       - "127.0.0.1:${APP_PORT:-4100}:4000"
     logging:

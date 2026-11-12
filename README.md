@@ -50,7 +50,7 @@ Beri izin *Screen Recording* (screenshot) dan *Automation* (domain browser) saat
 
 Server produksi yang sama dengan amphuri-web-v2, BTU, dan DSL. WorkPulse berjalan sebagai container Docker
 yang hanya mendengarkan `127.0.0.1:4100`; Nginx server (vhost `/etc/nginx/conf.d/workpulse.conf`) meneruskan
-`workpulse.amanahworks.com` ke sana, HTTPS oleh Certbot. Database di MySQL server (`DATABASE_URL` di `/opt/workpulse/.env`, host `host.docker.internal`); screenshot di volume `workpulse-data`.
+`workpulse.amanahworks.com` ke sana, HTTPS oleh Certbot. Database di MySQL host lewat socket yang di-mount ke container (`DATABASE_URL=mysql://workpulse:…@localhost/workpulse?socket=/var/run/mysqld/mysqld.sock` di `/opt/workpulse/.env`); screenshot di volume `workpulse-data`.
 
 1. DNS (Cloudflare, zone amanahworks.com): record **A** `workpulse` → `154.26.139.37`.
 2. Konfigurasi: `.deploy.conf` (contoh `.deploy.conf.example`, key SSH `~/.ssh/amanahcodeworks`).
