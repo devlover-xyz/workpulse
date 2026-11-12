@@ -1,0 +1,25 @@
+{
+  "name": "workpulse",
+  "private": true,
+  "version": "1.0.0",
+  "description": "WorkPulse - employee time tracker with activity monitoring, native macOS tracker and web dashboard",
+  "workspaces": [
+    "server",
+    "web",
+    "e2e"
+  ],
+  "scripts": {
+    "dev:server": "cd server && bun --watch src/index.js",
+    "dev:web": "cd web && bun run dev",
+    "build": "cd web && bun run build",
+    "start": "bun run build && bun server/src/index.js",
+    "seed": "bun server/src/seed.js",
+    "desktop:build": "desktop/scripts/build-app.sh",
+    "desktop": "bun run desktop:build && open desktop/build/WorkPulse.app",
+    "test:unit": "cd server && bun test && cd ../desktop && swift test",
+    "test:e2e": "bun run build && bun run desktop:build && cd e2e && bunx playwright test",
+    "test": "bun run test:unit && bun run test:e2e",
+    "desktop:release": "desktop/scripts/release.sh",
+    "deploy": "deploy/deploy.sh"
+  }
+}

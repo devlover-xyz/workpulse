@@ -1,0 +1,262 @@
+import AppKit
+import SwiftUI
+import WorkPulseCore
+
+/// Saved session (Application Support/WorkPulse/config.json, readable only by the user).
+struct SavedConfig: Codable {
+    var serverURL: String?
+    var token: String?
+    var user: UserInfo?
+    var org: OrgInfo?
+    var projects: [Project]?
+    var settings: TrackerSettings?
+}
+
+@MainActor
+final class AppModel: ObservableObject {
+    enum Screen: String { case login, tracker }
+
+    @Published var screen: Screen = .login
+    @Published var state = TrackerState()
+    @Published var projects: [Project] = []
+    @Published var settings = TrackerSettings()
+    @Published var user: UserInfo?
+    @Published var org: OrgInfo?
+    @Published var serverURL: String
+    @Published var loginError: String?
+    @Published var busy = false
+    @Published var selectedProjectId = ""   // "" = no project
+
+    private(set) var tracker: Tracker?
+    private var api: APIClient?
+    private var timers: [Timer] = []
+    private var config: SavedConfig
+    let dataDir: URL
+    let syncInterval: TimeInterval
+    var onIdle: (() -> Void)?
+
+    init() {
+        let env = ProcessInfo.processInfo.environment
+        if let custom = env["WP_USER_DATA"] {
+            dataDir = URL(fileURLWithPath: custom, isDirectory: true)
+        } else {
+            dataDir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("WorkPulse", isDirectory: true)
+        }
+        syncInterval = (Double(env["WP_SYNC_MS"] ?? "") ?? 60000) / 1000
+        let loaded = (try? Data(contentsOf: dataDir.appendingPathComponent("config.json")))
+            .flatMap { try? JSONDecoder().decode(SavedConfig.self, from: $0) }
+        config = loaded ?? SavedConfig()
+        serverURL = config.serverURL ?? env["WP_DEFAULT_SERVER"] ?? "https://workpulse.amanahworks.com"
+    }
+
+    var hasSavedSession: Bool { config.token != nil && config.user != nil }
+
+    func boot() async {
+        if hasSavedSession { await startSession() }
+    }
+
+    private func saveConfig() {
+        do {
+            try FileManager.default.createDirectory(at: dataDir, withIntermediateDirectories: true)
+            let url = dataDir.appendingPathComponent("config.json")
+            try JSONEncoder().encode(config).write(to: url, options: .atomic)
+            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+        } catch {
+            NSLog("WorkPulse: cannot save config: \(error)")
+        }
+    }
+
+    // MARK: Session
+
+    func login(email: String, password: String) async {
+        busy = true
+        loginError = nil
+        defer { busy = false }
+        let client = APIClient(baseURL: serverURL)
+        do {
+            let session = try await client.login(email: email.trimmingCharacters(in: .whitespaces), password: password)
+            config = SavedConfig(serverURL: client.baseURL, token: session.token, user: session.user, org: session.org)
+            serverURL = client.baseURL
+            saveConfig()
+            await startSession()
+        } catch {
+            loginError = error.localizedDescription
+        }
+    }
+
+    func startSession() async {
+        guard let token = config.token, let user = config.user, let base = config.serverURL else { return }
+        let api = APIClient(baseURL: base, token: token)
+        self.api = api
+        self.user = user
+        self.org = config.org
+        let tracker = Tracker(
+            api: api,
+            store: JSONFileStore(url: dataDir.appendingPathComponent("tracker-\(user.id).json")),
+            idleSeconds: Sensors.idleSeconds,
+            captureScreen: { level in try await Sensors.captureScreen(blurLevel: level) },
+            activeWindow: { [weak self] done in Sensors.activeWindow(trackUrls: self?.settings.trackUrls ?? false, done: done) },
+            queueEvery: min(syncInterval, 60)
+        )
+        tracker.onChange = { [weak self] in self?.refresh() }
+        tracker.onIdle = { [weak self] _ in self?.onIdle?() }
+        tracker.onUnauthorized = { [weak self] in Task { await self?.logout() } }
+        tracker.onWarning = { NSLog("WorkPulse: \($0)") }
+        self.tracker = tracker
+
+        do {
+            let cfg = try await api.config()
+            config.projects = cfg.projects
+            config.settings = cfg.settings
+            config.org = cfg.org
+            org = cfg.org
+            saveConfig()
+            tracker.configure(settings: cfg.settings, projects: cfg.projects)
+        } catch let err as APIError where err.status == 401 {
+            await logout()
+            return
+        } catch {
+            // Offline start: use the last known projects / settings.
+            tracker.configure(settings: config.settings ?? TrackerSettings(), projects: config.projects ?? [])
+            tracker.setOnline(false)
+        }
+        if selectedProjectId.isEmpty, let last = tracker.state.lastProjectId, tracker.projects.contains(where: { $0.id == last }) {
+            selectedProjectId = last
+        }
+        screen = .tracker
+        refresh()
+        startTimers()
+        Task {
+            await tracker.loadTotalsFromServer()
+            await tracker.flush()
+        }
+    }
+
+    private func startTimers() {
+        stopTimers()
+        func every(_ interval: TimeInterval, _ body: @escaping @MainActor () -> Void) {
+            let t = Timer(timeInterval: interval, repeats: true) { _ in MainActor.assumeIsolated { body() } }
+            RunLoop.main.add(t, forMode: .common) // keep ticking while menus are open
+            timers.append(t)
+        }
+        every(1) { [weak self] in
+            self?.tracker?.tick()
+            self?.refresh()
+        }
+        every(syncInterval) { [weak self] in
+            guard let tracker = self?.tracker else { return }
+            Task {
+                await tracker.flush()
+                await tracker.heartbeat()
+            }
+        }
+        every(300) { [weak self] in
+            guard let self, let api = self.api, let tracker = self.tracker else { return }
+            Task {
+                await tracker.loadTotalsFromServer()
+                if let cfg = try? await api.config() {
+                    tracker.configure(settings: cfg.settings, projects: cfg.projects)
+                    self.config.projects = cfg.projects
+                    self.config.settings = cfg.settings
+                    self.saveConfig()
+                }
+            }
+        }
+    }
+
+    private func stopTimers() {
+        timers.forEach { $0.invalidate() }
+        timers = []
+    }
+
+    func logout() async {
+        stopTimers()
+        if let tracker {
+            await tracker.shutdown(timeout: 3)
+            tracker.onChange = nil
+        }
+        tracker = nil
+        api = nil
+        user = nil
+        state = TrackerState()
+        config = SavedConfig(serverURL: config.serverURL)
+        saveConfig()
+        screen = .login
+    }
+
+    func shutdown() async {
+        stopTimers()
+        await tracker?.shutdown(timeout: 3)
+    }
+
+    // MARK: Timer actions (used by the UI and the automation hook alike)
+
+    private var selectedProject: String? { selectedProjectId.isEmpty ? nil : selectedProjectId }
+
+    func start() {
+        guard let tracker else { return }
+        tracker.start(selectedProject)
+        syncSoon()
+    }
+
+    func stop() async {
+        guard let tracker else { return }
+        tracker.stop()
+        refresh()
+        await tracker.flush()
+        await tracker.heartbeat()
+    }
+
+    func toggle() {
+        if state.running { Task { await stop() } } else { start() }
+    }
+
+    func projectChanged() {
+        guard let tracker, state.running, tracker.state.projectId != selectedProject else { return }
+        tracker.switchProject(selectedProject)
+        syncSoon()
+    }
+
+    func resolveIdle(keep: Bool) {
+        tracker?.resolveIdle(keep: keep)
+        syncSoon()
+    }
+
+    func syncNow() async {
+        await tracker?.flush()
+        await tracker?.heartbeat()
+    }
+
+    private func syncSoon() {
+        refresh()
+        Task { await syncNow() }
+    }
+
+    func openDashboard() {
+        if let url = URL(string: config.serverURL ?? serverURL) { NSWorkspace.shared.open(url) }
+    }
+
+    private func refresh() {
+        guard let tracker else { return }
+        let s = tracker.state
+        if s != state { state = s }
+        if tracker.projects != projects { projects = tracker.projects }
+        if tracker.settings != settings { settings = tracker.settings }
+        if let p = s.projectId, s.running, selectedProjectId != p { selectedProjectId = p }
+    }
+
+    // MARK: Presentation helpers
+
+    var menuBarTitle: String { state.running ? Format.clock(state.elapsedSeconds) : "" }
+    var currentProjectName: String? { projects.first { $0.id == state.projectId }?.name }
+}
+
+enum Format {
+    static func clock(_ s: Int) -> String {
+        String(format: "%d:%02d:%02d", s / 3600, (s % 3600) / 60, s % 60)
+    }
+
+    static func hm(_ s: Int) -> String {
+        String(format: "%dh %02dm", s / 3600, (s % 3600) / 60)
+    }
+}

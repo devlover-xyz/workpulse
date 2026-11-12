@@ -1,0 +1,9 @@
+{
+  "build" : 3,
+  "notes" : "Blur levels, monthly hours and automatic updates",
+  "publishedAt" : "2026-11-12T01:15:32.179Z",
+  "sha256" : "3fc8a840275beb03893d37ca17d3734bb79c6b407837441b45ce795333694cf7",
+  "signature" : "tLDmBZMv3aRlWqE1LVFWUHKJD+M9OT5RaoAuqu/hJezgZ9/OuA6fzb9YAiLcObyM2e2BqDh6NTWBxIVWXyN2AA==",
+  "url" : "https://workpulse.amanahworks.com/downloads/WorkPulse-1.1.0.zip",
+  "version" : "1.1.0"
+}

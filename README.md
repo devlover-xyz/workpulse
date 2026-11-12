@@ -1,0 +1,92 @@
+# WorkPulse
+
+Aplikasi pelacak waktu & produktivitas karyawan (terinspirasi Traqq): tracker desktop **native macOS (Swift/SwiftUI)** + dashboard web + API.
+
+## Fitur
+
+| Area | Fitur |
+|---|---|
+| **Desktop tracker** (native Swift, menu bar macOS 14+) | Start/stop timer per proyek, ganti proyek, tingkat aktivitas (input keyboard/mouse per detik, isi ketikan tidak pernah direkam), deteksi idle + dialog *Keep / Discard*, total jam hari ini & bulan ini, deteksi laptop sleep, screenshot acak per interval (bisa diburamkan), pelacakan aplikasi & domain website, mode offline dengan antrean persisten + sinkronisasi otomatis, pemulihan setelah crash, timer langsung di menu bar |
+| **Dashboard** | Siapa yang sedang online & mengerjakan proyek apa, jam hari ini/minggu ini, rata-rata aktivitas, penghasilan, peringatan melebihi batas jam mingguan, screenshot terbaru |
+| **Timeline** | Bar 24 jam, slot 10 menit berisi % aktivitas + screenshot (bisa dihapus), daftar entri, aplikasi & website |
+| **Timesheet** | Tampilan mingguan, input waktu manual (wajib catatan, tidak boleh tumpang tindih), persetujuan/penolakan oleh manager |
+| **Laporan** | Rentang tanggal & preset, filter anggota/proyek, total/tracked/manual/aktivitas/idle/penghasilan, grafik per hari & per proyek, ekspor CSV |
+| **Tim & proyek** | Peran owner/manager/member, tarif per jam, batas jam mingguan, nonaktifkan akun, proyek dengan warna/klien/arsip |
+| **Pengaturan** | Interval screenshot, level blur (Off / Ringan / Sedang / Kuat, dengan preview), timeout idle, tracking aplikasi/URL, persetujuan waktu manual, mata uang |
+
+## Menjalankan (Bun)
+
+Kebutuhan: [Bun](https://bun.sh) ≥ 1.2, Xcode (untuk aplikasi desktop), macOS 14+.
+
+```bash
+bun install
+bun run seed        # opsional: data demo (demo@workpulse.test / password123)
+bun run start       # build dashboard + server di http://localhost:4000
+bun run desktop     # build & buka WorkPulse.app (ikon/timer muncul di menu bar)
+```
+
+Mode pengembangan (dua terminal): `bun run dev:server` (API :4000, auto-reload) dan `bun run dev:web` (Vite :5173, proxy ke :4000).
+
+Variabel lingkungan server: `PORT`, `DATA_DIR`, `DB_FILE`, `JWT_SECRET` (wajib di production), contoh:
+`JWT_SECRET=rahasia-panjang PORT=8080 bun run start`. Server juga tetap jalan di Node 22+: `node server/src/index.js`.
+
+`desktop/scripts/build-app.sh` menghasilkan `desktop/build/WorkPulse.app` (~1,2 MB). Salin ke `/Applications` untuk dipakai sehari-hari.
+Beri izin *Screen Recording* (screenshot) dan *Automation* (domain browser) saat diminta macOS. Sesi login disimpan di `~/Library/Application Support/WorkPulse` (izin file 600).
+
+## Deploy ke server (154.26.139.37 — Docker di belakang Nginx)
+
+Server produksi yang sama dengan amphuri-web-v2, BTU, dan DSL. WorkPulse berjalan sebagai container Docker
+yang hanya mendengarkan `127.0.0.1:4100`; Nginx server (vhost `/etc/nginx/conf.d/workpulse.conf`) meneruskan
+`workpulse.amanahworks.com` ke sana, HTTPS oleh Certbot. Data (SQLite + screenshot) di volume `workpulse-data`.
+
+1. DNS (Cloudflare, zone amanahworks.com): record **A** `workpulse` → `154.26.139.37`.
+2. Konfigurasi: `.deploy.conf` (contoh `.deploy.conf.example`, key SSH `~/.ssh/amanahcodeworks`).
+3. Deploy:
+   ```bash
+   bun run deploy -- --check   # hanya memeriksa server (Docker, Nginx, port, vhost, sertifikat)
+   bun run deploy              # upload → docker compose up → vhost Nginx (sekali) → certbot (sekali)
+   ```
+   `JWT_SECRET` dibuat acak di server pada deploy pertama (`/opt/workpulse/.env`). Vhost tidak pernah ditimpa;
+   Nginx hanya di-reload jika `nginx -t` lolos.
+4. Backup: `deploy/backup.sh` → `./backups/workpulse-<waktu>.tar.gz`.
+
+Log: `ssh -i ~/.ssh/amanahcodeworks root@154.26.139.37 'docker logs -f workpulse'`.
+
+## Update otomatis (OTA) aplikasi desktop
+
+Aplikasi mengecek `https://workpulse.amanahworks.com/downloads/latest.json` saat dibuka dan tiap 6 jam (juga tombol *Check for updates*). Jika ada versi baru muncul banner **Install & Restart**: arsip diunduh, SHA-256 + tanda tangan **Ed25519** diverifikasi dengan kunci publik di dalam aplikasi (tanda tangan juga mengikat nomor versi/build → update palsu & downgrade ditolak), lalu aplikasi mengganti dirinya dan terbuka kembali. Timer dihentikan & data disinkron dulu.
+
+```bash
+desktop/scripts/keygen.sh                       # SEKALI: buat kunci (sudah dibuat) — backup ~/.config/workpulse/update_signing_key
+bun run desktop:release 1.2.0 "Catatan rilis"   # build + zip + tanda tangan → web/public/downloads/
+bun run deploy                                  # publikasikan; aplikasi terpasang akan menawarkan update
+```
+
+Versi ada di `desktop/VERSION`, nomor build di `desktop/BUILD_NUMBER` (dinaikkan otomatis oleh skrip rilis).
+**Kunci privat hilang = tidak bisa mengirim update lagi** ke aplikasi yang sudah terpasang (harus instal ulang manual).
+
+## Pengujian
+
+```bash
+bun run test       # semua: unit + E2E
+bun run test:unit  # 11 tes API server + 24 tes XCTest (engine tracker + verifikasi update)
+bun run test:e2e   # 8 tes Playwright (browser + WorkPulse.app native asli)
+```
+
+Tes E2E mencakup: registrasi & setup lewat UI, engine tracker → dashboard/timeline/laporan/CSV/aplikasi, alur persetujuan waktu manual, isolasi hak akses, serta WorkPulse.app asli (login, tracking, idle keep/discard, muncul online di dashboard, offline lalu sinkron ulang, sesi tetap ada setelah restart, keluar dengan bersih). Aplikasi dikendalikan lewat hook otomasi khusus tes (`WP_E2E_DIR`) yang memanggil fungsi yang sama dengan tombol UI; klik UI SwiftUI-nya sendiri tidak diotomasi.
+
+## Struktur
+
+```
+server/   Hono API di Bun + SQLite (node:sqlite); migrations/ = skema database
+web/      React 18 + Vite + Recharts
+desktop/  Swift package: WorkPulseCore (engine, tanpa UI, dites XCTest),
+          WorkPulse (app menu bar SwiftUI + sensor macOS), WorkPulseSim (alat tes)
+e2e/      Playwright
+```
+
+## Kenapa native
+
+Sensor memakai API sistem langsung: `CGEventSource` (waktu idle, 1 panggilan/detik), `NSWorkspace` (aplikasi aktif), `ScreenCaptureKit` (screenshot hanya 1× per interval). Hasil ukur saat timer berjalan: ±75–80 MB RAM, ±0,3% CPU, bundle 1,2 MB.
+
+Catatan: aplikasi desktop saat ini hanya untuk macOS. Untuk Windows perlu klien terpisah (mis. C#/.NET) yang memakai API server yang sama.

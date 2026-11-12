@@ -1,0 +1,19 @@
+import path from 'node:path';
+import { createLocalServer } from './local.js';
+
+const here = import.meta.dir;
+const dataDir = process.env.DATA_DIR || path.resolve(here, '../../data');
+const jwtSecret = process.env.JWT_SECRET || 'dev-secret-change-me';
+if (!process.env.JWT_SECRET && process.env.NODE_ENV === 'production') {
+  console.error('JWT_SECRET must be set in production');
+  process.exit(1);
+}
+
+const { url } = createLocalServer({
+  dbFile: process.env.DB_FILE || path.join(dataDir, 'workpulse.db'),
+  dataDir,
+  jwtSecret,
+  webDist: process.env.WEB_DIST || path.resolve(here, '../../web/dist'),
+  port: Number(process.env.PORT || 4000),
+});
+console.log(`WorkPulse server listening on ${url}`);

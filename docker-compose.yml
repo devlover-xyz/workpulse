@@ -1,0 +1,20 @@
+# WorkPulse (Bun + SQLite) — bound to localhost only; the host's Nginx terminates HTTPS and
+# proxies workpulse.amanahworks.com to it (deploy/nginx/workpulse.conf).
+services:
+  app:
+    build: .
+    image: workpulse:latest
+    container_name: workpulse
+    restart: unless-stopped
+    environment:
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+    volumes:
+      - workpulse-data:/data          # SQLite database + screenshots
+    ports:
+      - "127.0.0.1:${APP_PORT:-4100}:4000"
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+volumes:
+  workpulse-data:

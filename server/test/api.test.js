@@ -1,0 +1,275 @@
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { createLocalServer } from '../src/local.js';
+
+const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+let server, base, dataDir;
+
+async function call(method, url, { token, body } = {}) {
+  const res = await fetch(base + url, {
+    method,
+    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const text = await res.text();
+  let data = text;
+  try { data = JSON.parse(text); } catch { /* csv / empty */ }
+  return { status: res.status, data, headers: res.headers };
+}
+
+const iso = (ms) => new Date(ms).toISOString();
+const H = 3600 * 1000;
+let owner, member, member2, projectA, projectB;
+
+before(async () => {
+  dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wp-test-'));
+  // API_URL lets the same suite run against `wrangler dev` (Workers + D1 + R2).
+  if (process.env.API_URL) {
+    base = `${process.env.API_URL}/api`;
+    return;
+  }
+  ({ server } = createLocalServer({ dbFile: ':memory:', dataDir, jwtSecret: 'test', port: 0 }));
+  base = `http://127.0.0.1:${server.port}/api`;
+});
+
+after(() => {
+  server?.stop(true);
+  fs.rmSync(dataDir, { recursive: true, force: true });
+});
+
+test('register validates input and creates org with owner + default project', async () => {
+  const bad = await call('POST', '/auth/register', { body: { orgName: 'X', name: 'A', email: 'nope', password: 'short' } });
+  assert.equal(bad.status, 400);
+  const res = await call('POST', '/auth/register', { body: { orgName: 'Acme', name: 'Olivia Owner', email: 'Owner@Acme.test', password: 'password123' } });
+  assert.equal(res.status, 201);
+  assert.equal(res.data.user.role, 'owner');
+  assert.equal(res.data.user.email, 'owner@acme.test');
+  assert.equal(res.data.user.password_hash, undefined);
+  assert.equal(res.data.org.settings.screenshotIntervalMin, 10);
+  assert.equal(res.data.org.settings.screenshotBlur, 'medium');
+  owner = res.data;
+  const dup = await call('POST', '/auth/register', { body: { orgName: 'B', name: 'B', email: 'owner@acme.test', password: 'password123' } });
+  assert.equal(dup.status, 409);
+  const projects = await call('GET', '/projects', { token: owner.token });
+  assert.deepEqual(projects.data.map((p) => p.name), ['General']);
+});
+
+test('login works and rejects bad credentials; protected routes need a token', async () => {
+  assert.equal((await call('POST', '/auth/login', { body: { email: 'owner@acme.test', password: 'wrong-pass' } })).status, 401);
+  const ok = await call('POST', '/auth/login', { body: { email: 'OWNER@acme.test', password: 'password123' } });
+  assert.equal(ok.status, 200);
+  assert.ok(ok.data.token);
+  assert.equal((await call('GET', '/me')).status, 401);
+  assert.equal((await call('GET', '/me', { token: 'garbage' })).status, 401);
+});
+
+test('owner manages members and projects; members cannot', async () => {
+  const m = await call('POST', '/members', { token: owner.token, body: { name: 'Mia Member', email: 'mia@acme.test', password: 'password123', hourly_rate: 20 } });
+  assert.equal(m.status, 201);
+  const m2 = await call('POST', '/members', { token: owner.token, body: { name: 'Max Member', email: 'max@acme.test', password: 'password123', hourly_rate: 30, weekly_limit_hours: 1 } });
+  assert.equal(m2.status, 201);
+  member = (await call('POST', '/auth/login', { body: { email: 'mia@acme.test', password: 'password123' } })).data;
+  member2 = (await call('POST', '/auth/login', { body: { email: 'max@acme.test', password: 'password123' } })).data;
+
+  assert.equal((await call('POST', '/members', { token: member.token, body: { name: 'x', email: 'x@acme.test', password: 'password123' } })).status, 403);
+  assert.equal((await call('POST', '/projects', { token: member.token, body: { name: 'Nope' } })).status, 403);
+  const members = await call('GET', '/members', { token: member.token });
+  assert.deepEqual(members.data.map((u) => u.email), ['mia@acme.test']);
+
+  projectA = (await call('POST', '/projects', { token: owner.token, body: { name: 'Website', color: '#16a34a', client: 'Globex' } })).data;
+  projectB = (await call('POST', '/projects', { token: owner.token, body: { name: 'Mobile App', color: '#dc2626' } })).data;
+  assert.equal((await call('POST', '/projects', { token: owner.token, body: { name: 'website' } })).status, 409);
+  assert.equal((await call('POST', '/projects', { token: owner.token, body: { name: 'Bad', color: 'red' } })).status, 400);
+});
+
+test('org settings are validated and only the owner can change them', async () => {
+  assert.equal((await call('PATCH', '/org', { token: member.token, body: { settings: { idleTimeoutMin: 3 } } })).status, 403);
+  assert.equal((await call('PATCH', '/org', { token: owner.token, body: { settings: { idleTimeoutMin: 0 } } })).status, 400);
+  assert.equal((await call('PATCH', '/org', { token: owner.token, body: { settings: { hacker: true } } })).status, 400);
+  const ok = await call('PATCH', '/org', { token: owner.token, body: { settings: { idleTimeoutMin: 3, blurScreenshots: false } } });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.data.settings.idleTimeoutMin, 3);
+  assert.equal(ok.data.settings.screenshotIntervalMin, 10);
+  assert.equal(ok.data.settings.screenshotBlur, 'none', 'legacy boolean maps to a blur level');
+  // Blur levels
+  assert.equal((await call('PATCH', '/org', { token: owner.token, body: { settings: { screenshotBlur: 'extreme' } } })).status, 400);
+  const light = await call('PATCH', '/org', { token: owner.token, body: { settings: { screenshotBlur: 'light' } } });
+  assert.equal(light.data.settings.screenshotBlur, 'light');
+  assert.equal(light.data.settings.blurScreenshots, true);
+  const none = await call('PATCH', '/org', { token: owner.token, body: { settings: { screenshotBlur: 'none' } } });
+  assert.equal(none.data.settings.blurScreenshots, false);
+  const cfg = await call('GET', '/tracker/config', { token: member.token });
+  assert.equal(cfg.data.settings.idleTimeoutMin, 3);
+  assert.equal(cfg.data.projects.length, 3);
+});
+
+test('tracker sync is idempotent and feeds reports', async () => {
+  const entryId = randomUUID();
+  const start = Date.parse('2026-11-10T02:00:00.000Z');
+  const body = { project_id: projectA.id, start_at: iso(start), end_at: iso(start + H), running: true };
+  assert.equal((await call('PUT', `/tracker/entries/${entryId}`, { token: member.token, body })).status, 200);
+  assert.equal((await call('PUT', `/tracker/entries/${entryId}`, { token: member.token, body })).status, 200); // replay
+  // Another user cannot hijack the entry id.
+  assert.equal((await call('PUT', `/tracker/entries/${entryId}`, { token: member2.token, body })).status, 403);
+
+  const samples = Array.from({ length: 60 }, (_, i) => ({
+    minute_at: iso(start + i * 60000), entry_id: entryId, project_id: projectA.id, total_seconds: 60, active_seconds: i < 45 ? 60 : 0,
+  }));
+  assert.equal((await call('POST', '/tracker/activity', { token: member.token, body: { samples } })).status, 200);
+  assert.equal((await call('POST', '/tracker/activity', { token: member.token, body: { samples } })).status, 200); // replay
+  assert.equal((await call('POST', '/tracker/activity', { token: member.token, body: { samples: [{ ...samples[0], total_seconds: 99 }] } })).status, 400);
+
+  const hour = '2026-11-10T02:00:00.000Z';
+  await call('POST', '/tracker/apps', { token: member.token, body: { usage: [
+    { hour_at: hour, app: 'Code', seconds: 2000 },
+    { hour_at: hour, app: 'Google Chrome', domain: 'GitHub.com', seconds: 1000 },
+  ] } });
+  await call('POST', '/tracker/apps', { token: member.token, body: { usage: [{ hour_at: hour, app: 'Code', seconds: 2400 }] } });
+
+  const shotId = randomUUID();
+  const shot = { id: shotId, entry_id: entryId, taken_at: iso(start + 600000), image: PNG, blurred: true, app: 'Code', activity_pct: 80 };
+  assert.equal((await call('POST', '/tracker/screenshots', { token: member.token, body: shot })).status, 201);
+  assert.equal((await call('POST', '/tracker/screenshots', { token: member.token, body: shot })).data.duplicate, true);
+  assert.equal((await call('POST', '/tracker/screenshots', { token: member.token, body: { ...shot, id: randomUUID(), image: 'data:text/html;base64,AAAA' } })).status, 400);
+
+  // Stop the timer.
+  await call('PUT', `/tracker/entries/${entryId}`, { token: member.token, body: { ...body, running: false } });
+
+  const range = '?from=2026-11-10T00:00:00.000Z&to=2026-11-11T00:00:00.000Z&tz=0';
+  const sum = await call('GET', `/reports/summary${range}`, { token: owner.token });
+  assert.equal(sum.status, 200);
+  const mia = sum.data.byMember.find((m) => m.name === 'Mia Member');
+  assert.equal(mia.seconds, 3600);
+  assert.equal(mia.tracked_seconds, 3600);
+  assert.equal(mia.activity_pct, 75);
+  assert.equal(mia.idle_seconds, 900);
+  assert.equal(mia.earnings, 20);
+  assert.equal(sum.data.byProject[0].name, 'Website');
+  assert.deepEqual(sum.data.byDay, [{ date: '2026-11-10', seconds: 3600 }]);
+
+  // Members only see themselves.
+  const own = await call('GET', `/reports/summary${range}`, { token: member2.token });
+  assert.deepEqual(own.data.byMember.map((m) => m.name), ['Max Member']);
+  assert.equal((await call('GET', `/reports/summary${range}&user_id=${member.data?.user?.id || mia.user_id}`, { token: member2.token })).status, 403);
+
+  const apps = await call('GET', `/reports/apps${range}`, { token: owner.token });
+  assert.deepEqual(apps.data.apps.map((a) => [a.app, a.seconds]), [['Code', 2400], ['Google Chrome', 1000]]);
+  assert.deepEqual(apps.data.websites.map((w) => w.domain), ['github.com']);
+
+  const tl = await call('GET', `/timeline${range}&user_id=${mia.user_id}`, { token: owner.token });
+  assert.equal(tl.data.entries.length, 1);
+  assert.equal(tl.data.entries[0].activity_pct, 75);
+  assert.equal(tl.data.activity.length, 60);
+  assert.equal(tl.data.screenshots.length, 1);
+
+  const img = await fetch(`${base}/screenshots/${shotId}/image?token=${owner.token}`);
+  assert.equal(img.status, 200);
+  assert.equal(img.headers.get('content-type'), 'image/png');
+  assert.equal((await fetch(`${base}/screenshots/${shotId}/image?token=${member2.token}`)).status, 404);
+  // Query-string tokens are only accepted on the image route.
+  assert.equal((await fetch(`${base}/me?token=${owner.token}`)).status, 401);
+
+  const csv = await call('GET', `/reports/export.csv${range}`, { token: owner.token });
+  assert.match(csv.headers.get('content-type'), /text\/csv/);
+  const lines = csv.data.trim().split('\n');
+  assert.equal(lines.length, 2);
+  assert.match(lines[1], /Mia Member,mia@acme.test,Website,.*,1\.00,tracker,75,20,20\.00/);
+});
+
+test('discarding idle time shrinks the entry and drops activity outside it', async () => {
+  const entryId = randomUUID();
+  const start = Date.parse('2026-11-09T05:00:00.000Z');
+  await call('PUT', `/tracker/entries/${entryId}`, { token: member.token, body: { start_at: iso(start), end_at: iso(start + 30 * 60000) } });
+  const samples = Array.from({ length: 30 }, (_, i) => ({ minute_at: iso(start + i * 60000), entry_id: entryId, total_seconds: 60, active_seconds: 30 }));
+  await call('POST', '/tracker/activity', { token: member.token, body: { samples } });
+  await call('PUT', `/tracker/entries/${entryId}`, { token: member.token, body: { start_at: iso(start), end_at: iso(start + 10 * 60000) } });
+  const tl = await call('GET', `/timeline?from=2026-11-09T00:00:00Z&to=2026-11-10T00:00:00Z`, { token: member.token });
+  assert.equal(tl.data.activity.length, 10);
+  assert.equal(tl.data.entries[0].duration_seconds, 600);
+});
+
+test('manual time: needs a note, cannot overlap, requires approval, managers approve', async () => {
+  const day = Date.parse('2026-11-10T00:00:00.000Z');
+  const base2 = { project_id: projectB.id, start_at: iso(day + 5 * H), end_at: iso(day + 7 * H) };
+  assert.equal((await call('POST', '/entries', { token: member.token, body: base2 })).status, 400); // no note
+  const overlap = await call('POST', '/entries', { token: member.token, body: { ...base2, start_at: iso(day + 2.5 * H), note: 'meeting' } });
+  assert.equal(overlap.status, 409);
+  const future = await call('POST', '/entries', { token: member.token, body: { ...base2, start_at: iso(Date.now() + 2 * H), end_at: iso(Date.now() + 3 * H), note: 'x' } });
+  assert.equal(future.status, 400);
+
+  const created = await call('POST', '/entries', { token: member.token, body: { ...base2, note: 'Client meeting' } });
+  assert.equal(created.status, 201);
+  assert.equal(created.data.status, 'pending');
+  assert.equal(created.data.source, 'manual');
+
+  const range = '?from=2026-11-10T00:00:00.000Z&to=2026-11-11T00:00:00.000Z';
+  let sum = await call('GET', `/reports/summary${range}&user_id=${created.data.user_id}`, { token: owner.token });
+  assert.equal(sum.data.totals.seconds, 3600, 'pending time is not counted');
+
+  assert.equal((await call('PATCH', `/entries/${created.data.id}`, { token: member.token, body: { status: 'approved' } })).status, 403);
+  const pending = await call('GET', '/entries/pending', { token: owner.token });
+  assert.equal(pending.data.length, 1);
+  const approved = await call('PATCH', `/entries/${created.data.id}`, { token: owner.token, body: { status: 'approved' } });
+  assert.equal(approved.data.status, 'approved');
+
+  sum = await call('GET', `/reports/summary${range}&user_id=${created.data.user_id}`, { token: owner.token });
+  assert.equal(sum.data.totals.seconds, 3 * 3600);
+  assert.equal(sum.data.totals.manual_seconds, 2 * 3600);
+  assert.equal(sum.data.totals.activity_pct, 75, 'manual time does not dilute activity');
+
+  // Member cannot delete approved time; owner can.
+  assert.equal((await call('DELETE', `/entries/${created.data.id}`, { token: member.token })).status, 403);
+  assert.equal((await call('DELETE', `/entries/${created.data.id}`, { token: owner.token })).status, 204);
+
+  // Owner-created manual time is auto-approved.
+  const byOwner = await call('POST', '/entries', { token: owner.token, body: { ...base2, user_id: member2.user.id, note: 'Onboarding' } });
+  assert.equal(byOwner.data.status, 'approved');
+  assert.equal(byOwner.data.user_id, member2.user.id);
+});
+
+test('report day buckets respect the client timezone', async () => {
+  // 2026-11-10 23:00Z..01:00Z next day for Max, in UTC+7 (tz=-420) that is all on 2026-11-11.
+  const entryId = randomUUID();
+  await call('PUT', `/tracker/entries/${entryId}`, { token: member2.token, body: { start_at: '2026-11-10T23:00:00.000Z', end_at: '2026-11-11T01:00:00.000Z' } });
+  const utc = await call('GET', `/reports/summary?from=2026-11-10T00:00:00Z&to=2026-11-12T00:00:00Z&tz=0&user_id=${member2.user.id}`, { token: owner.token });
+  assert.deepEqual(utc.data.byDay.map((d) => d.seconds), [2 * 3600 + 3600, 3600]);
+  const wib = await call('GET', `/reports/summary?from=2026-11-09T17:00:00Z&to=2026-11-11T17:00:00Z&tz=-420&user_id=${member2.user.id}`, { token: owner.token });
+  assert.deepEqual(wib.data.byDay, [{ date: '2026-11-10', seconds: 7200 }, { date: '2026-11-11', seconds: 7200 }]);
+});
+
+test('dashboard shows presence and weekly limit alerts', async () => {
+  const now = Date.now();
+  const entryId = randomUUID();
+  await call('PUT', `/tracker/entries/${entryId}`, { token: member2.token, body: { project_id: projectB.id, start_at: iso(now - 2 * H), end_at: iso(now), running: true } });
+  await call('POST', '/tracker/heartbeat', { token: member2.token, body: { current_entry_id: entryId } });
+  const q = `?from=${iso(now - 12 * H)}&to=${iso(now + H)}&week_from=${iso(now - 6 * 24 * H)}&tz=0`;
+  const d = await call('GET', `/dashboard${q}`, { token: owner.token });
+  assert.equal(d.status, 200);
+  const max = d.data.members.find((m) => m.name === 'Max Member');
+  assert.equal(max.online, true);
+  assert.equal(max.current_project, 'Mobile App');
+  assert.equal(max.over_limit, true);
+  assert.equal(d.data.online_count, 1);
+  const mine = await call('GET', `/dashboard${q}`, { token: member.token });
+  assert.deepEqual(mine.data.members.map((m) => m.name), ['Mia Member']);
+});
+
+test('deactivated members cannot sign in or use existing tokens', async () => {
+  const res = await call('PATCH', `/members/${member2.user.id}`, { token: owner.token, body: { active: false } });
+  assert.equal(res.data.active, false);
+  assert.equal((await call('GET', '/me', { token: member2.token })).status, 401);
+  assert.equal((await call('POST', '/auth/login', { body: { email: 'max@acme.test', password: 'password123' } })).status, 403);
+  assert.equal((await call('PATCH', `/members/${owner.user.id}`, { token: owner.token, body: { active: false } })).status, 400);
+});
+
+test('other organizations are fully isolated', async () => {
+  const other = (await call('POST', '/auth/register', { body: { orgName: 'Evil', name: 'Eve', email: 'eve@evil.test', password: 'password123' } })).data;
+  assert.equal((await call('GET', `/timeline?from=2026-11-10T00:00:00Z&to=2026-11-11T00:00:00Z&user_id=${member.user.id}`, { token: other.token })).status, 404);
+  assert.equal((await call('PATCH', `/projects/${projectA.id}`, { token: other.token, body: { name: 'pwned' } })).status, 404);
+  const sum = await call('GET', '/reports/summary?from=2026-11-10T00:00:00Z&to=2026-11-11T00:00:00Z', { token: other.token });
+  assert.equal(sum.data.totals.seconds, 0);
+});

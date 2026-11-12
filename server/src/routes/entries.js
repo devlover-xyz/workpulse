@@ -1,0 +1,210 @@
+import { Hono } from 'hono';
+import {
+  HttpError, uid, nowIso, toIso, rangeFromQuery, userScope, isManager, requireManager, orgSettings, readJson,
+} from '../util.js';
+
+const ENTRY_SELECT = `
+  SELECT e.*, u.name AS user_name, p.name AS project_name, p.color AS project_color,
+    CAST((julianday(e.end_at) - julianday(e.start_at)) * 86400 + 0.5 AS INTEGER) AS duration_seconds,
+    (SELECT SUM(active_seconds) FROM activity a WHERE a.entry_id = e.id) AS active_seconds,
+    (SELECT SUM(total_seconds) FROM activity a WHERE a.entry_id = e.id) AS sampled_seconds
+  FROM time_entries e
+  JOIN users u ON u.id = e.user_id
+  LEFT JOIN projects p ON p.id = e.project_id`;
+
+function decorate(e) {
+  const pct = e.sampled_seconds ? Math.round((100 * e.active_seconds) / e.sampled_seconds) : null;
+  const { active_seconds, sampled_seconds, ...rest } = e;
+  return { ...rest, activity_pct: pct };
+}
+
+const CONTENT_TYPES = { png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp' };
+
+export function entryRoutes() {
+  const r = new Hono();
+
+  async function getEntry(c, id) {
+    const user = c.get('user');
+    const e = await c.get('db').get(`${ENTRY_SELECT} WHERE e.id = ? AND e.org_id = ?`, id, user.org_id);
+    if (!e || (!isManager(user) && e.user_id !== user.id)) throw new HttpError(404, 'Time entry not found');
+    return e;
+  }
+
+  async function projectFor(c, projectId) {
+    if (projectId === undefined || projectId === null || projectId === '') return null;
+    const p = await c.get('db').get('SELECT id FROM projects WHERE id = ? AND org_id = ?', projectId, c.get('user').org_id);
+    if (!p) throw new HttpError(400, 'Unknown project');
+    return p.id;
+  }
+
+  async function assertNoOverlap(c, userId, start, end, exceptId = '') {
+    const clash = await c.get('db').get(
+      `SELECT id FROM time_entries WHERE user_id = ? AND status != 'rejected' AND start_at < ? AND end_at > ? AND id != ? LIMIT 1`,
+      userId, end, start, exceptId
+    );
+    if (clash) throw new HttpError(409, 'This time overlaps with an existing entry');
+  }
+
+  r.get('/entries', async (c) => {
+    const q = c.req.query();
+    const { from, to } = rangeFromQuery(q);
+    const scope = await userScope(c, q.user_id, 'e.user_id');
+    const where = [scope.sql, 'e.start_at < ?', 'e.end_at > ?'];
+    const params = [...scope.params, to, from];
+    if (q.status) {
+      if (!['approved', 'pending', 'rejected'].includes(q.status)) throw new HttpError(400, 'Invalid status');
+      where.push('e.status = ?');
+      params.push(q.status);
+    }
+    if (q.project_id) { where.push('e.project_id = ?'); params.push(q.project_id); }
+    if (q.source) { where.push('e.source = ?'); params.push(q.source); }
+    const rows = await c.get('db').all(`${ENTRY_SELECT} WHERE ${where.join(' AND ')} ORDER BY e.start_at DESC LIMIT 2000`, ...params);
+    return c.json(rows.map(decorate));
+  });
+
+  r.get('/entries/pending', async (c) => {
+    requireManager(c.get('user'));
+    const rows = await c.get('db').all(`${ENTRY_SELECT} WHERE e.org_id = ? AND e.status = 'pending' ORDER BY e.start_at`, c.get('user').org_id);
+    return c.json(rows.map(decorate));
+  });
+
+  // Manual time entry. Members' entries need approval when the org requires it.
+  r.post('/entries', async (c) => {
+    const me = c.get('user');
+    const db = c.get('db');
+    const b = await readJson(c);
+    const start = toIso(b.start_at, 'start_at');
+    const end = toIso(b.end_at, 'end_at');
+    if (end <= start) throw new HttpError(400, 'End time must be after start time');
+    if (Date.parse(end) - Date.parse(start) > 24 * 3600 * 1000) throw new HttpError(400, 'A single entry cannot exceed 24 hours');
+    if (Date.parse(start) > Date.now() + 60000) throw new HttpError(400, 'Manual time cannot be in the future');
+    let userId = me.id;
+    if (b.user_id && b.user_id !== me.id) {
+      requireManager(me);
+      const t = await db.get('SELECT id FROM users WHERE id = ? AND org_id = ? AND active = 1', b.user_id, me.org_id);
+      if (!t) throw new HttpError(400, 'Unknown member');
+      userId = t.id;
+    }
+    const projectId = await projectFor(c, b.project_id);
+    const note = typeof b.note === 'string' ? b.note.trim().slice(0, 500) : null;
+    if (!note) throw new HttpError(400, 'Please add a note explaining the manual time');
+    await assertNoOverlap(c, userId, start, end);
+    const needsApproval = orgSettings(c.get('org')).manualTimeApproval && !isManager(me);
+    const id = uid();
+    const now = nowIso();
+    await db.run(
+      `INSERT INTO time_entries (id, org_id, user_id, project_id, start_at, end_at, source, status, note, reviewed_by, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, 'manual', ?, ?, ?, ?, ?)`,
+      id, me.org_id, userId, projectId, start, end, needsApproval ? 'pending' : 'approved', note, needsApproval ? null : me.id, now, now
+    );
+    return c.json(decorate(await getEntry(c, id)), 201);
+  });
+
+  r.patch('/entries/:id', async (c) => {
+    const me = c.get('user');
+    const e = await getEntry(c, c.req.param('id'));
+    const b = await readJson(c);
+    const manager = isManager(me);
+    const sets = [];
+    const params = [];
+    if (b.status !== undefined) {
+      requireManager(me);
+      if (!['approved', 'rejected'].includes(b.status)) throw new HttpError(400, 'status must be approved or rejected');
+      if (b.status === 'approved' && e.status !== 'approved') await assertNoOverlap(c, e.user_id, e.start_at, e.end_at, e.id);
+      sets.push('status = ?', 'reviewed_by = ?');
+      params.push(b.status, me.id);
+    }
+    if (b.start_at !== undefined || b.end_at !== undefined) {
+      if (e.source !== 'manual') throw new HttpError(400, 'Only manual entries can have their times edited');
+      if (!manager && e.status !== 'pending') throw new HttpError(403, 'Reviewed entries can only be changed by a manager');
+      const start = b.start_at !== undefined ? toIso(b.start_at, 'start_at') : e.start_at;
+      const end = b.end_at !== undefined ? toIso(b.end_at, 'end_at') : e.end_at;
+      if (end <= start) throw new HttpError(400, 'End time must be after start time');
+      await assertNoOverlap(c, e.user_id, start, end, e.id);
+      sets.push('start_at = ?', 'end_at = ?');
+      params.push(start, end);
+    }
+    let projectId;
+    if (b.project_id !== undefined) {
+      projectId = await projectFor(c, b.project_id);
+      sets.push('project_id = ?');
+      params.push(projectId);
+    }
+    if (b.note !== undefined) { sets.push('note = ?'); params.push(typeof b.note === 'string' ? b.note.trim().slice(0, 500) : null); }
+    if (!sets.length) throw new HttpError(400, 'Nothing to update');
+    sets.push('updated_at = ?');
+    params.push(nowIso());
+    const stmts = [[`UPDATE time_entries SET ${sets.join(', ')} WHERE id = ?`, [...params, e.id]]];
+    if (b.project_id !== undefined) stmts.push(['UPDATE activity SET project_id = ? WHERE entry_id = ?', [projectId, e.id]]);
+    await c.get('db').batch(stmts);
+    return c.json(decorate(await getEntry(c, e.id)));
+  });
+
+  r.delete('/entries/:id', async (c) => {
+    const e = await getEntry(c, c.req.param('id'));
+    if (!isManager(c.get('user')) && !(e.source === 'manual' && e.status !== 'approved')) {
+      throw new HttpError(403, 'Only managers can delete approved or tracked time');
+    }
+    await c.get('db').batch([
+      ['DELETE FROM activity WHERE entry_id = ?', [e.id]],
+      ['DELETE FROM time_entries WHERE id = ?', [e.id]],
+    ]);
+    return c.body(null, 204);
+  });
+
+  // ---------- Timeline (one member's day: entries + activity + screenshots + apps) ----------
+  r.get('/timeline', async (c) => {
+    const q = c.req.query();
+    const db = c.get('db');
+    const { from, to } = rangeFromQuery(q);
+    const userId = q.user_id || c.get('user').id;
+    const scope = await userScope(c, userId, 'e.user_id');
+    const entries = (await db.all(
+      `${ENTRY_SELECT} WHERE ${scope.sql} AND e.start_at < ? AND e.end_at > ? AND e.status != 'rejected' ORDER BY e.start_at`,
+      ...scope.params, to, from
+    )).map(decorate);
+    const activity = await db.all(
+      'SELECT minute_at, entry_id, project_id, active_seconds, total_seconds FROM activity WHERE user_id = ? AND minute_at >= ? AND minute_at < ? ORDER BY minute_at',
+      userId, from, to
+    );
+    const screenshots = await db.all(
+      'SELECT id, entry_id, taken_at, blurred, app, activity_pct FROM screenshots WHERE user_id = ? AND taken_at >= ? AND taken_at < ? ORDER BY taken_at',
+      userId, from, to
+    );
+    const apps = await db.all(
+      `SELECT app, domain, SUM(seconds) AS seconds FROM app_usage WHERE user_id = ? AND hour_at >= ? AND hour_at < ?
+       GROUP BY app, domain ORDER BY seconds DESC LIMIT 50`,
+      userId, from, to
+    );
+    return c.json({ user_id: userId, entries, activity, screenshots, apps });
+  });
+
+  // ---------- Screenshots ----------
+  async function getScreenshot(c) {
+    const user = c.get('user');
+    const s = await c.get('db').get('SELECT * FROM screenshots WHERE id = ? AND org_id = ?', c.req.param('id'), user.org_id);
+    if (!s || (!isManager(user) && s.user_id !== user.id)) throw new HttpError(404, 'Screenshot not found');
+    return s;
+  }
+
+  r.get('/screenshots/:id/image', async (c) => {
+    const s = await getScreenshot(c);
+    const body = await c.get('storage').get(s.file);
+    if (!body) throw new HttpError(404, 'Image missing');
+    const ext = s.file.split('.').pop();
+    return c.body(body, 200, {
+      'Content-Type': CONTENT_TYPES[ext] || 'application/octet-stream',
+      'Cache-Control': 'private, max-age=3600',
+    });
+  });
+
+  // Employees may delete their own screenshots (privacy), managers any in their org.
+  r.delete('/screenshots/:id', async (c) => {
+    const s = await getScreenshot(c);
+    await c.get('db').run('DELETE FROM screenshots WHERE id = ?', s.id);
+    await c.get('storage').delete(s.file);
+    return c.body(null, 204);
+  });
+
+  return r;
+}
