@@ -23,14 +23,15 @@ export function createLocalServer({ db: givenDb, dbFile, dataDir, jwtSecret, web
       if (file.startsWith(root + path.sep)) {
         const f = Bun.file(file);
         if (await f.exists()) {
-          // Hashed build assets never change; the update feed must always be fresh.
+          // Hashed build assets never change; the update feed and the HTML (which names the current
+          // assets) must always be fresh so a deploy reaches open browsers on their next load.
           const cache = url.pathname.startsWith('/assets/') ? 'public, max-age=31536000, immutable'
-            : url.pathname.endsWith('/latest.json') ? 'no-cache' : 'public, max-age=300';
+            : url.pathname.endsWith('/latest.json') || url.pathname.endsWith('.html') ? 'no-cache' : 'public, max-age=300';
           return new Response(f, { headers: { 'Cache-Control': cache } });
         }
       }
       const index = Bun.file(path.join(root, 'index.html'));
-      return (await index.exists()) ? new Response(index, { headers: { 'Content-Type': 'text/html; charset=utf-8' } }) : new Response('Dashboard not built — run "bun run build"', { status: 404 });
+      return (await index.exists()) ? new Response(index, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' } }) : new Response('Dashboard not built — run "bun run build"', { status: 404 });
     },
   });
   return { server, db, url: `http://localhost:${server.port}` };
