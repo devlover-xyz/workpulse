@@ -2,7 +2,8 @@ import { useMemo, useState } from 'react';
 import { useSession } from '../App.jsx';
 import { api, qs } from '../lib/api.js';
 import { addDays, localDateStr, range, weekStart, fmtDate, fmtDuration, fmtTime } from '../lib/time.js';
-import { Activity, Badge, Empty, ErrorBox, MemberSelect, Modal, PageHeader, useAsync, useMembers, useProjects } from '../components/ui.jsx';
+import { Activity, Badge, Empty, ErrorBox, MemberSelect, PageHeader, useAsync, useProjects } from '../components/ui.jsx';
+import ManualTimeModal from '../components/ManualTimeModal.jsx';
 
 const STATUS_TONE = { approved: 'green', pending: 'amber', rejected: 'red' };
 
@@ -124,68 +125,5 @@ export default function Timesheets() {
         />
       )}
     </>
-  );
-}
-
-function ManualTimeModal({ projects, defaultUser, onClose, onSaved }) {
-  const { user, isManager, org } = useSession();
-  const members = useMembers();
-  const [form, setForm] = useState({
-    user_id: defaultUser, date: localDateStr(), start: '09:00', end: '10:00', project_id: projects[0]?.id || '', note: '',
-  });
-  const [error, setError] = useState(null);
-  const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
-
-  async function submit(e) {
-    e.preventDefault();
-    setError(null);
-    try {
-      await api('/entries', {
-        method: 'POST',
-        body: {
-          user_id: form.user_id || user.id,
-          project_id: form.project_id || null,
-          start_at: new Date(`${form.date}T${form.start}`).toISOString(),
-          end_at: new Date(`${form.date}T${form.end}`).toISOString(),
-          note: form.note,
-        },
-      });
-      onSaved();
-    } catch (err) {
-      setError(err.message);
-    }
-  }
-
-  const needsApproval = org.settings.manualTimeApproval && !isManager;
-  return (
-    <Modal title="Add manual time" onClose={onClose}>
-      <form className="form" onSubmit={submit}>
-        <ErrorBox error={error} />
-        {isManager && (
-          <label>Member
-            <select value={form.user_id} onChange={set('user_id')}>
-              {members.filter((m) => m.active).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-            </select>
-          </label>
-        )}
-        <label>Date<input type="date" required value={form.date} max={localDateStr()} onChange={set('date')} /></label>
-        <div className="form-row">
-          <label>Start<input type="time" required value={form.start} onChange={set('start')} /></label>
-          <label>End<input type="time" required value={form.end} onChange={set('end')} /></label>
-        </div>
-        <label>Project
-          <select value={form.project_id} onChange={set('project_id')}>
-            <option value="">No project</option>
-            {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-          </select>
-        </label>
-        <label>Reason / note<textarea required rows={2} value={form.note} onChange={set('note')} placeholder="e.g. Client meeting offline" /></label>
-        {needsApproval && <p className="muted small">Manual time is sent to your manager for approval before it counts.</p>}
-        <div className="modal-foot">
-          <button type="button" className="btn ghost" onClick={onClose}>Cancel</button>
-          <button className="btn primary">Save time</button>
-        </div>
-      </form>
-    </Modal>
   );
 }

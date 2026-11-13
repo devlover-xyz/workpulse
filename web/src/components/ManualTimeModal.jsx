@@ -1,0 +1,81 @@
+import { useState } from 'react';
+import { useSession } from '../App.jsx';
+import { api } from '../lib/api.js';
+import { localDateStr } from '../lib/time.js';
+import { ErrorBox, Modal, useMembers } from './ui.jsx';
+
+/** Adds a manual time entry. Used from Timesheets and Timeline. */
+export default function ManualTimeModal({ projects, defaultUser, defaultDate, onClose, onSaved }) {
+  const { user, isManager, org } = useSession();
+  const members = useMembers();
+  const [form, setForm] = useState({
+    user_id: defaultUser,
+    date: defaultDate || localDateStr(),
+    start: '09:00',
+    end: '10:00',
+    project_id: projects[0]?.id || '',
+    note: '',
+  });
+  const [error, setError] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
+
+  async function submit(e) {
+    e.preventDefault();
+    setError(null);
+    setSaving(true);
+    try {
+      const entry = await api('/entries', {
+        method: 'POST',
+        body: {
+          user_id: form.user_id || user.id,
+          project_id: form.project_id || null,
+          start_at: new Date(`${form.date}T${form.start}`).toISOString(),
+          end_at: new Date(`${form.date}T${form.end}`).toISOString(),
+          note: form.note,
+        },
+      });
+      onSaved(entry);
+    } catch (err) {
+      setError(err.message);
+      setSaving(false);
+    }
+  }
+
+  const needsApproval = org.settings.manualTimeApproval && !isManager;
+  return (
+    <Modal title="Add manual time" onClose={onClose}>
+      <form className="form" onSubmit={submit}>
+        <ErrorBox error={error} />
+        {isManager && (
+          <label>Member
+            <select value={form.user_id} onChange={set('user_id')}>
+              {members.filter((m) => m.active).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+            </select>
+          </label>
+        )}
+        <label>Date<input type="date" required value={form.date} max={localDateStr()} onChange={set('date')} /></label>
+        <div className="form-row">
+          <label>Start<input type="time" required value={form.start} onChange={set('start')} /></label>
+          <label>End<input type="time" required value={form.end} onChange={set('end')} /></label>
+        </div>
+        <label>Project
+          <select value={form.project_id} onChange={set('project_id')}>
+            <option value="">No project</option>
+            {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
+        </label>
+        <label>Reason / note<textarea required rows={2} value={form.note} onChange={set('note')} placeholder="e.g. Client meeting offline" /></label>
+        <p className="muted small">
+          {needsApproval
+            ? 'Manual time is sent to your manager for approval before it counts.'
+            : 'Manual time is approved automatically and counts right away.'}
+        </p>
+        <div className="modal-foot">
+          <button type="button" className="btn ghost" onClick={onClose}>Cancel</button>
+          <button className="btn primary" disabled={saving}>{saving ? 'Saving…' : 'Save time'}</button>
+        </div>
+      </form>
+    </Modal>
+  );
+}

@@ -2,7 +2,7 @@ const { test, expect } = require('@playwright/test');
 const { call, createOrg, uiLogin, localDate } = require('./helpers');
 
 test('member requests manual time, manager approves it and it counts in reports', async ({ browser }) => {
-  const env = await createOrg({ memberRate: 20 });
+  const env = await createOrg({ memberRate: 20, settings: { manualTimeApproval: true } });
   const yesterday = localDate(new Date(Date.now() - 24 * 3600 * 1000));
   // On Mondays "yesterday" belongs to the previous timesheet week.
   const showYesterdaysWeek = async (page) => {
@@ -72,7 +72,7 @@ test('member requests manual time, manager approves it and it counts in reports'
 });
 
 test('manager rejects manual time; deactivated members are locked out', async ({ page }) => {
-  const env = await createOrg();
+  const env = await createOrg({ settings: { manualTimeApproval: true } });
   const start = new Date(Date.now() - 3 * 3600 * 1000);
   await call('POST', '/entries', {
     token: env.member.token,

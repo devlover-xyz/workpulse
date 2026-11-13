@@ -3,7 +3,8 @@ import { useSearchParams } from 'react-router-dom';
 import { useSession } from '../App.jsx';
 import { api, qs, screenshotUrl } from '../lib/api.js';
 import { addDays, localDateStr, parseLocalDate, range, fmtDuration, fmtTime, activityClass } from '../lib/time.js';
-import { Activity, Badge, Empty, ErrorBox, MemberSelect, Modal, PageHeader, Stat, useAsync } from '../components/ui.jsx';
+import { Activity, Badge, Empty, ErrorBox, MemberSelect, Modal, PageHeader, Stat, useAsync, useProjects } from '../components/ui.jsx';
+import ManualTimeModal from '../components/ManualTimeModal.jsx';
 
 const SLOT = 10 * 60 * 1000;
 const DAY = 24 * 3600 * 1000;
@@ -19,6 +20,10 @@ export default function Timeline() {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState(null);
+  const [adding, setAdding] = useState(false);
+  const [entryError, setEntryError] = useState(null);
+  const [projects] = useProjects();
+  const canEdit = isManager || userId === user.id;
   const update = (patch) => { stopSelecting(); setParams({ user: userId, date, ...patch }); };
 
   const { data, error, reload } = useAsync(() => api(`/timeline${qs({ ...range(date), user_id: userId })}`), [userId, date]);
@@ -41,9 +46,11 @@ export default function Timeline() {
       slots.set(k, s);
     }
     const hours = [...new Set([...slots.keys()].map((k) => Math.floor((k - dayStart) / 3600000)))].filter((h) => h >= 0 && h < 24).sort((a, b) => a - b);
-    let total = 0, active = 0, sampled = 0;
+    // Only approved time counts as worked (same as reports); pending manual time is shown apart.
+    let total = 0, pending = 0, active = 0, sampled = 0;
     for (const e of data.entries) {
-      total += Math.max(0, Math.min(Date.parse(e.end_at), dayStart + DAY) - Math.max(Date.parse(e.start_at), dayStart)) / 1000;
+      const secs = Math.max(0, Math.min(Date.parse(e.end_at), dayStart + DAY) - Math.max(Date.parse(e.start_at), dayStart)) / 1000;
+      if (e.status === 'pending') pending += secs; else total += secs;
     }
     for (const s of slots.values()) { active += s.active; sampled += s.total; }
     const maxApp = Math.max(1, ...data.apps.map((a) => a.seconds));
@@ -55,7 +62,7 @@ export default function Timeline() {
       const tracked = data.entries.some((e) => Date.parse(e.start_at) < k + SLOT && Date.parse(e.end_at) > k);
       return { k, pct, tracked: tracked || !!s };
     });
-    return { slots, hours, columns, total, pct: sampled ? Math.round((100 * active) / sampled) : null, idle: sampled - active, maxApp };
+    return { slots, hours, columns, total, pending, pct: sampled ? Math.round((100 * active) / sampled) : null, idle: sampled - active, maxApp };
   }, [data, dayStart]);
 
   function stopSelecting() {
@@ -106,6 +113,14 @@ export default function Timeline() {
     }
   }
 
+  async function entryAction(fn) {
+    setEntryError(null);
+    try { await fn(); } catch (err) { setEntryError(err.message); }
+    reload();
+  }
+  const reviewEntry = (e, status) => entryAction(() => api(`/entries/${e.id}`, { method: 'PATCH', body: { status } }));
+  const removeEntry = (e) => entryAction(() => api(`/entries/${e.id}`, { method: 'DELETE' }));
+
   async function deleteShot(s) {
     await api(`/screenshots/${s.id}`, { method: 'DELETE' });
     setShot(null);
@@ -121,12 +136,17 @@ export default function Timeline() {
           <input type="date" aria-label="Date" value={date} onChange={(e) => e.target.value && update({ date: e.target.value })} />
           <button className="btn" onClick={() => update({ date: addDays(date, 1) })} aria-label="Next day">›</button>
         </div>
+        {canEdit && <button className="btn primary" onClick={() => setAdding(true)}>+ Add manual time</button>}
       </PageHeader>
       <ErrorBox error={error} />
       {!view ? <div className="muted">Loading…</div> : (
         <>
           <div className="stats-grid">
-            <Stat label="Worked" value={<span data-testid="timeline-total">{fmtDuration(view.total)}</span>} />
+            <Stat
+              label="Worked"
+              value={<span data-testid="timeline-total">{fmtDuration(view.total)}</span>}
+              hint={view.pending > 0 ? <span data-testid="timeline-pending">+ {fmtDuration(view.pending)} waiting for approval</span> : null}
+            />
             <Stat label="Activity" value={<Activity pct={view.pct} />} />
             <Stat label="Idle (tracked, no input)" value={fmtDuration(view.idle)} />
             <Stat label="Screenshots" value={data.screenshots.length} />
@@ -171,7 +191,7 @@ export default function Timeline() {
           <section className="card">
             <div className="card-head">
               <h2>Activity &amp; screenshots <span className="muted small">(10-minute slots)</span></h2>
-              {(isManager || userId === user.id) && view.hours.length > 0 && (
+              {canEdit && view.hours.length > 0 && (
                 selecting ? (
                   <div className="row-actions">
                     <span className="muted small">{selected.size ? `${selected.size} slot${selected.size > 1 ? 's' : ''} selected` : 'Click slots or an hour to select'}</span>
@@ -227,9 +247,10 @@ export default function Timeline() {
           <div className="grid-2">
             <section className="card">
               <h2>Time entries</h2>
+              <ErrorBox error={entryError} />
               {data.entries.length === 0 ? <Empty>No time entries.</Empty> : (
                 <table className="table" aria-label="Time entries">
-                  <thead><tr><th>Time</th><th>Project</th><th>Duration</th><th>Activity</th><th>Source</th></tr></thead>
+                  <thead><tr><th>Time</th><th>Project</th><th>Duration</th><th>Activity</th><th>Source</th><th /></tr></thead>
                   <tbody>
                     {data.entries.map((e) => (
                       <tr key={e.id}>
@@ -237,7 +258,21 @@ export default function Timeline() {
                         <td><span className="dot" style={{ background: e.project_color || '#94a3b8' }} />{e.project_name || 'No project'}</td>
                         <td>{fmtDuration(e.duration_seconds)}</td>
                         <td><Activity pct={e.activity_pct} /></td>
-                        <td>{e.source === 'manual' ? <Badge tone={e.status === 'pending' ? 'amber' : 'blue'}>manual{e.status === 'pending' ? ' · pending' : ''}</Badge> : <Badge>tracker</Badge>}</td>
+                        <td>
+                          {e.source === 'manual' ? <Badge tone={e.status === 'pending' ? 'amber' : 'blue'}>manual{e.status === 'pending' ? ' · pending' : ''}</Badge> : <Badge>tracker</Badge>}
+                          {e.note && <div className="muted small">{e.note}</div>}
+                        </td>
+                        <td className="nowrap">
+                          {e.status === 'pending' && isManager && (
+                            <div className="row-actions">
+                              <button className="btn small success" onClick={() => reviewEntry(e, 'approved')}>Approve</button>
+                              <button className="btn small danger" onClick={() => reviewEntry(e, 'rejected')}>Reject</button>
+                            </div>
+                          )}
+                          {e.status === 'pending' && !isManager && e.user_id === user.id && (
+                            <button className="btn small" onClick={() => removeEntry(e)}>Withdraw</button>
+                          )}
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -259,6 +294,16 @@ export default function Timeline() {
             </section>
           </div>
         </>
+      )}
+
+      {adding && (
+        <ManualTimeModal
+          projects={projects}
+          defaultUser={userId}
+          defaultDate={date}
+          onClose={() => setAdding(false)}
+          onSaved={() => { setAdding(false); reload(); }}
+        />
       )}
 
       {confirmDelete && (
@@ -285,7 +330,7 @@ export default function Timeline() {
             <span className="muted">
               {shot.app || 'Unknown app'} · activity <Activity pct={shot.activity_pct} /> {shot.blurred ? <Badge>blurred</Badge> : null}
             </span>
-            {(isManager || userId === user.id) && <button className="btn danger" onClick={() => deleteShot(shot)}>Delete screenshot</button>}
+            {canEdit && <button className="btn danger" onClick={() => deleteShot(shot)}>Delete screenshot</button>}
           </div>
         </Modal>
       )}

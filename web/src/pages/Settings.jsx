@@ -173,7 +173,7 @@ export default function Settings() {
         </section>
         <section className="card">
           <h2>Manual time</h2>
-          <Toggle label="Require approval for manual time" hint="Members' manual entries count only after a manager approves them" checked={s.manualTimeApproval} onChange={set('manualTimeApproval')} />
+          <Toggle label="Require approval for manual time" hint="On: members' manual entries count only after a manager or owner approves them. Off: they are approved automatically." checked={s.manualTimeApproval} onChange={set('manualTimeApproval')} />
         </section>
         <div><button className="btn primary">Save settings</button></div>
       </form>

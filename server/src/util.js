@@ -18,7 +18,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   idleTimeoutMin: 5,
   trackApps: true,
   trackUrls: true,
-  manualTimeApproval: true,
+  manualTimeApproval: false, // off = members' manual time is auto-approved
   weeklyLimitHours: 40,
   currency: 'USD',
 });

@@ -239,9 +239,24 @@ test('members and managers can delete a range from the timeline: entries are spl
   assert.equal(tl2.data.entries.length, 1);
 });
 
-test('manual time: needs a note, cannot overlap, requires approval, managers approve', async () => {
+test('manual time is auto-approved by default', async () => {
+  const day = Date.parse('2026-11-12T00:00:00.000Z');
+  const cfg = await call('GET', '/me', { token: member.token });
+  assert.equal(cfg.data.org.settings.manualTimeApproval, false);
+  const created = await call('POST', '/entries', { token: member.token, body: { project_id: projectB.id, start_at: iso(day + 5 * H), end_at: iso(day + 6 * H), note: 'Offline workshop' } });
+  assert.equal(created.status, 201);
+  assert.equal(created.data.status, 'approved');
+  const tl = await call('GET', `/timeline?from=${iso(day)}&to=${iso(day + 24 * H)}`, { token: member.token });
+  assert.deepEqual(tl.data.entries.map((e) => [e.source, e.status]), [['manual', 'approved']]);
+  // Members cannot delete time once it is approved.
+  assert.equal((await call('DELETE', `/entries/${created.data.id}`, { token: member.token })).status, 403);
+  assert.equal((await call('DELETE', `/entries/${created.data.id}`, { token: owner.token })).status, 204);
+});
+
+test('manual time: needs a note, cannot overlap, requires approval when enabled, managers approve', async () => {
   const day = Date.parse('2026-11-10T00:00:00.000Z');
   const base2 = { project_id: projectB.id, start_at: iso(day + 5 * H), end_at: iso(day + 7 * H) };
+  assert.equal((await call('PATCH', '/org', { token: owner.token, body: { settings: { manualTimeApproval: true } } })).status, 200);
   assert.equal((await call('POST', '/entries', { token: member.token, body: base2 })).status, 400); // no note
   const overlap = await call('POST', '/entries', { token: member.token, body: { ...base2, start_at: iso(day + 2.5 * H), note: 'meeting' } });
   assert.equal(overlap.status, 409);
@@ -276,6 +291,7 @@ test('manual time: needs a note, cannot overlap, requires approval, managers app
   const byOwner = await call('POST', '/entries', { token: owner.token, body: { ...base2, user_id: member2.user.id, note: 'Onboarding' } });
   assert.equal(byOwner.data.status, 'approved');
   assert.equal(byOwner.data.user_id, member2.user.id);
+  await call('PATCH', '/org', { token: owner.token, body: { settings: { manualTimeApproval: false } } });
 });
 
 test('report day buckets respect the client timezone', async () => {
