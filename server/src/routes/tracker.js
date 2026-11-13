@@ -81,7 +81,11 @@ export function trackerRoutes() {
     const end = toIso(b.end_at, 'end_at');
     if (end < start) throw new HttpError(400, 'end_at must not be before start_at');
     if (Date.parse(end) - Date.parse(start) > 24 * 3600 * 1000) throw new HttpError(400, 'A single entry cannot exceed 24 hours');
-    const projectId = await projectFor(c, b.project_id);
+    // Tracking started from a board card: the entry belongs to the card's project. A card that
+    // no longer exists is simply dropped, so an offline replay never gets stuck on it.
+    const card = b.card_id ? await db.get('SELECT id, project_id FROM cards WHERE id = ? AND org_id = ?', String(b.card_id), user.org_id) : null;
+    const projectId = card ? card.project_id : await projectFor(c, b.project_id);
+    const cardId = card ? card.id : null;
     const note = typeof b.note === 'string' ? b.note.slice(0, 500) : null;
     const existing = await db.get('SELECT * FROM time_entries WHERE id = ?', id);
     if (existing && existing.user_id !== user.id) throw new HttpError(403, 'Entry belongs to another user');
@@ -89,14 +93,14 @@ export function trackerRoutes() {
     const now = nowIso();
     const stmts = existing
       ? [
-          ['UPDATE time_entries SET project_id = ?, start_at = ?, end_at = ?, note = ?, updated_at = ? WHERE id = ?', [projectId, start, end, note, now, id]],
+          ['UPDATE time_entries SET project_id = ?, card_id = ?, start_at = ?, end_at = ?, note = ?, updated_at = ? WHERE id = ?', [projectId, cardId, start, end, note, now, id]],
           // Discarded idle time shrinks an entry: drop activity that is now outside it.
           ['DELETE FROM activity WHERE entry_id = ? AND (minute_at >= ? OR minute_at < ?)', [id, end, start.slice(0, 17) + '00.000Z']],
         ]
       : [[
-          `INSERT INTO time_entries (id, org_id, user_id, project_id, start_at, end_at, source, status, note, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, 'tracker', 'approved', ?, ?, ?)`,
-          [id, user.org_id, user.id, projectId, start, end, note, now, now],
+          `INSERT INTO time_entries (id, org_id, user_id, project_id, card_id, start_at, end_at, source, status, note, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, 'tracker', 'approved', ?, ?, ?)`,
+          [id, user.org_id, user.id, projectId, cardId, start, end, note, now, now],
         ]];
     if (b.running === false) {
       stmts.push(['UPDATE users SET current_entry_id = NULL WHERE id = ? AND current_entry_id = ?', [user.id, id]]);

@@ -37,9 +37,24 @@ test('member works a task board: lists, cards, details, drag and drop, time, arc
   await todo.getByRole('button', { name: 'Card Design login page' }).click();
   const dialog = page.getByRole('dialog', { name: 'Card' });
   await dialog.getByRole('button', { name: 'Add a more detailed description…' }).click();
-  await dialog.getByLabel('Description').fill('Use the new brand colours.');
+  // WYSIWYG description: bold text and a bullet list
+  const editor = dialog.getByRole('textbox', { name: 'Description' });
+  await editor.click();
+  await dialog.getByRole('button', { name: 'Bold', exact: true }).click();
+  await page.keyboard.type('Use the new brand colours.');
+  await dialog.getByRole('button', { name: 'Bold', exact: true }).click();
+  await page.keyboard.press('Enter');
+  await dialog.getByRole('button', { name: 'Bullet list' }).click();
+  await page.keyboard.type('Logo');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('Buttons');
+  if (process.env.BOARD_SHOTS) await page.screenshot({ path: `${process.env.BOARD_SHOTS}/editor.png` });
   await dialog.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(dialog.getByRole('button', { name: 'Edit description' })).toHaveText('Use the new brand colours.');
+  const description = dialog.getByRole('button', { name: 'Edit description' });
+  await expect(description.locator('strong')).toHaveText('Use the new brand colours.');
+  await expect(description.locator('ul > li')).toHaveText(['Logo', 'Buttons']);
+  await page.reload();
+  await expect(dialog.getByRole('button', { name: 'Edit description' }).locator('ul > li')).toHaveText(['Logo', 'Buttons']);
 
   await dialog.getByRole('button', { name: '+ Members' }).click();
   await dialog.getByRole('group', { name: 'Card members' }).getByLabel('Budi Santoso (you)').check();

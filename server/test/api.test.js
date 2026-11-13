@@ -277,6 +277,32 @@ test('boards: lists, cards, labels, members, checklists, comments, activity and 
   assert.equal(card.description, 'Use the new brand colours');
   assert.equal(card.due_at, due);
   assert.equal(card.label_ids.length, 2);
+
+  // Rich text descriptions are stored as a cleaned document: unknown nodes, attributes and
+  // script links never reach other people's browsers.
+  const rich = {
+    type: 'doc',
+    content: [
+      { type: 'heading', attrs: { level: 9, onclick: 'x()' }, content: [{ type: 'text', text: 'Plan', marks: [{ type: 'bold' }, { type: 'evil' }] }] },
+      { type: 'paragraph', content: [
+        { type: 'text', text: 'docs', marks: [{ type: 'link', attrs: { href: 'https://example.com/a', onclick: 'x()' } }] },
+        { type: 'text', text: 'bad', marks: [{ type: 'link', attrs: { href: 'javascript:alert(1)' } }] },
+      ] },
+      { type: 'script', content: [{ type: 'text', text: 'alert(1)' }] },
+      { type: 'bulletList', content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'one' }] }] }] },
+    ],
+  };
+  const saved = JSON.parse((await call('PATCH', `/cards/${a.id}`, { token: member.token, body: { description: JSON.stringify(rich) } })).data.description);
+  assert.deepEqual(saved.content[0], { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'Plan', marks: [{ type: 'bold' }] }] });
+  assert.deepEqual(saved.content[1].content[0].marks, [{ type: 'link', attrs: { href: 'https://example.com/a', target: '_blank', rel: 'noopener noreferrer nofollow' } }]);
+  assert.deepEqual(saved.content[1].content[1], { type: 'text', text: 'bad' });
+  assert.equal(saved.content.length, 3);
+  assert.equal(saved.content[2].type, 'bulletList');
+  assert.ok(!JSON.stringify(saved).includes('script') && !JSON.stringify(saved).includes('onclick'));
+  // An empty document clears the description; plain text still works.
+  const emptyDoc = JSON.stringify({ type: 'doc', content: [{ type: 'paragraph' }] });
+  assert.equal((await call('PATCH', `/cards/${a.id}`, { token: member.token, body: { description: emptyDoc } })).data.description, null);
+  assert.equal((await call('PATCH', `/cards/${a.id}`, { token: member.token, body: { description: 'Use the new brand colours' } })).data.description, 'Use the new brand colours');
   assert.deepEqual([...card.member_ids].sort(), [member.user.id, member2.user.id].sort());
   card = (await call('PATCH', `/cards/${a.id}`, { token: member.token, body: { label_ids: [board.labels[0].id], member_ids: [member.user.id], due_done: true } })).data;
   assert.deepEqual(card.label_ids, [board.labels[0].id]);
@@ -327,6 +353,31 @@ test('boards: lists, cards, labels, members, checklists, comments, activity and 
 
   // The board summarises each card
   board = (await call('GET', `/boards/${P}`, { token: member.token })).data;
+  // The desktop tracker can run on a card (started from the board): the entry takes the card's
+  // project, counts on the card, and the card shows who is tracking right now.
+  const liveId = '11111111-2222-4333-8444-555555555555';
+  const live = await call('PUT', `/tracker/entries/${liveId}`, {
+    token: member.token, body: { card_id: a.id, start_at: '2026-11-02T03:00:00.000Z', end_at: '2026-11-02T03:30:00.000Z', running: true },
+  });
+  assert.equal(live.status, 200);
+  assert.equal(live.data.card_id, a.id);
+  assert.equal(live.data.project_id, a.project_id);
+  await call('POST', '/tracker/heartbeat', { token: member.token, body: { current_entry_id: liveId } });
+  let timed = (await call('GET', `/cards/${a.id}`, { token: owner.token })).data.time;
+  assert.deepEqual(timed.tracking.map((t) => t.user_id), [member.user.id]);
+  assert.ok(timed.entries.some((e) => e.id === liveId && e.source === 'tracker'));
+  await call('PUT', `/tracker/entries/${liveId}`, {
+    token: member.token, body: { card_id: a.id, start_at: '2026-11-02T03:00:00.000Z', end_at: '2026-11-02T03:30:00.000Z', running: false },
+  });
+  timed = (await call('GET', `/cards/${a.id}`, { token: owner.token })).data.time;
+  assert.deepEqual(timed.tracking, []);
+  // A card that no longer exists does not block the sync.
+  const orphan = await call('PUT', '/tracker/entries/11111111-2222-4333-8444-666666666666', {
+    token: member.token, body: { card_id: 'gone', start_at: '2026-11-02T04:00:00.000Z', end_at: '2026-11-02T04:10:00.000Z', running: false },
+  });
+  assert.equal(orphan.status, 200);
+  assert.equal(orphan.data.card_id, null);
+
   const summary = board.cards.find((k) => k.id === a.id);
   assert.equal(summary.comments, 2);
   assert.equal(summary.check_total, 1);
@@ -342,9 +393,9 @@ test('boards: lists, cards, labels, members, checklists, comments, activity and 
   assert.equal(entry.data.card_title, 'Design login page');
   assert.equal((await call('POST', '/entries', { token: member.token, body: { card_id: 'nope', start_at: iso(day + 5 * H), end_at: iso(day + 6 * H), note: 'x' } })).status, 400);
   card = (await call('GET', `/cards/${a.id}`, { token: member.token })).data;
-  assert.equal(card.time.seconds, 5400);
-  assert.equal(card.time.entries.length, 1);
-  assert.equal((await call('GET', `/boards/${P}`, { token: member.token })).data.cards.find((k) => k.id === a.id).tracked_seconds, 5400);
+  assert.equal(card.time.seconds, 5400 + 1800); // manual time + the tracked half hour above
+  assert.equal(card.time.entries.length, 2);
+  assert.equal((await call('GET', `/boards/${P}`, { token: member.token })).data.cards.find((k) => k.id === a.id).tracked_seconds, 5400 + 1800);
   assert.equal((await call('GET', `/timeline?from=${iso(day)}&to=${iso(day + 24 * H)}`, { token: member.token })).data.entries[0].card_title, 'Design login page');
   assert.deepEqual((await call('GET', `/cards?project_id=${P}`, { token: member.token })).data.map((k) => k.title), ['Write API docs', 'Design login page']);
   // Moving the entry to another project unlinks the card

@@ -1,9 +1,12 @@
-import { useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import { useSession } from '../App.jsx';
 import { api } from '../lib/api.js';
 import { fmtDuration, fmtTime, localDateStr, timeAgo } from '../lib/time.js';
 import { ErrorBox } from './ui.jsx';
 import ManualTimeModal from './ManualTimeModal.jsx';
+
+// The editor library is only needed once a card is open.
+const RichText = lazy(() => import('./RichText.jsx'));
 
 const LABEL_COLORS = ['#16a34a', '#ca8a04', '#ea580c', '#dc2626', '#9333ea', '#1d4ed8', '#0891b2', '#db2777', '#64748b'];
 
@@ -57,6 +60,7 @@ export default function CardModal({ cardId, board, onClose, onChange }) {
   const [panel, setPanel] = useState(null); // 'labels' | 'members' | null
   const [logging, setLogging] = useState(false);
   const [showActivity, setShowActivity] = useState(false);
+  const [launchedAt, setLaunchedAt] = useState(0); // when "Start tracking" was clicked
 
   useEffect(() => {
     setCard(null);
@@ -68,6 +72,19 @@ export default function CardModal({ cardId, board, onClose, onChange }) {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose, logging]);
+
+  // After "Start tracking" the desktop app needs a moment to start and sync: watch the card for
+  // up to a minute, until it reports that this user's timer is running on it.
+  const tracking = card?.time.tracking || [];
+  const mineRunning = tracking.some((t) => t.user_id === user.id);
+  useEffect(() => {
+    if (!launchedAt || mineRunning) return undefined;
+    const timer = setInterval(() => {
+      if (Date.now() - launchedAt > 60000) { clearInterval(timer); return; }
+      api(`/cards/${cardId}`).then(setCard).then(onChange).catch(() => {});
+    }, 4000);
+    return () => clearInterval(timer);
+  }, [launchedAt, mineRunning, cardId]);
 
   /** Every card endpoint answers with the full card, so one helper refreshes both views. */
   // `optimistic` is applied right away so checkboxes respond instantly; a refused change reloads the card.
@@ -188,7 +205,9 @@ export default function CardModal({ cardId, board, onClose, onChange }) {
 
                 <section>
                   <h3 className="section-title">Description</h3>
-                  <Description value={card.description} onSave={(description) => patch({ description })} />
+                  <Suspense fallback={<div className="description muted">Loading…</div>}>
+                    <RichText value={card.description} onSave={(description) => patch({ description })} />
+                  </Suspense>
                 </section>
 
                 {card.checklists.map((cl) => (
@@ -198,8 +217,26 @@ export default function CardModal({ cardId, board, onClose, onChange }) {
                 <section>
                   <div className="card-head">
                     <h3 className="section-title">Time logged</h3>
-                    <button className="btn small" onClick={() => setLogging(true)}>+ Log time</button>
+                    <div className="row-actions">
+                      {!mineRunning && !card.archived && (
+                        <a className="btn primary small" href={`workpulse://start?project=${encodeURIComponent(card.project_id)}&card=${encodeURIComponent(card.id)}&title=${encodeURIComponent(card.title)}`}
+                          onClick={() => setLaunchedAt(Date.now())} title="Opens the WorkPulse desktop app and starts the timer on this card">▶ Start tracking</a>
+                      )}
+                      <button className="btn small" onClick={() => setLogging(true)}>+ Log time</button>
+                    </div>
                   </div>
+                  {tracking.length > 0 && (
+                    <p className="tracking-now small" role="status">
+                      <span className="live-dot" aria-hidden="true" />
+                      {tracking.map((t) => (t.user_id === user.id ? 'You are' : `${t.user_name} is`)).join(', ')} tracking this card now
+                      {mineRunning && <span className="muted"> · stop the timer in the desktop app</span>}
+                    </p>
+                  )}
+                  {launchedAt > 0 && !mineRunning && (
+                    <p className="small muted" role="status">
+                      Opening the WorkPulse desktop app… If nothing happens, <a href="/download">install or update the desktop app</a> (version 1.2.0 or newer) and sign in there.
+                    </p>
+                  )}
                   <p className="time-total">
                     <strong data-testid="card-time">{fmtDuration(card.time.seconds)}</strong>
                     {card.time.pending_seconds > 0 && <span className="muted small"> + {fmtDuration(card.time.pending_seconds)} waiting for approval</span>}
@@ -209,7 +246,7 @@ export default function CardModal({ cardId, board, onClose, onChange }) {
                       {card.time.entries.map((e) => (
                         <li key={e.id}>
                           <span>{e.user_name} · {localDateStr(new Date(e.start_at))} {fmtTime(e.start_at)}–{fmtTime(e.end_at)}{e.status === 'pending' ? ' · pending' : ''}</span>
-                          <span className="muted">{e.note}</span>
+                          <span className="muted">{e.source === 'tracker' ? 'Tracked with the desktop app' : e.note}</span>
                         </li>
                       ))}
                     </ul>
@@ -285,26 +322,6 @@ function EditableText({ value, onSave, label, className }) {
       onBlur={save}
       onKeyDown={(e) => { if (e.key === 'Enter') e.target.blur(); if (e.key === 'Escape') { e.stopPropagation(); setText(value); } }}
     />
-  );
-}
-
-function Description({ value, onSave }) {
-  const [editing, setEditing] = useState(false);
-  const [text, setText] = useState(value || '');
-  useEffect(() => setText(value || ''), [value]);
-  if (!editing) {
-    return value
-      ? <div className="description" onClick={() => setEditing(true)} role="button" tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && setEditing(true)} aria-label="Edit description">{value}</div>
-      : <button className="description empty" onClick={() => setEditing(true)}>Add a more detailed description…</button>;
-  }
-  return (
-    <form onSubmit={async (e) => { e.preventDefault(); if (await onSave(text.trim() || null)) setEditing(false); }}>
-      <textarea autoFocus rows={5} aria-label="Description" value={text} onChange={(e) => setText(e.target.value)} />
-      <div className="row-actions">
-        <button className="btn primary small">Save</button>
-        <button type="button" className="btn ghost small" onClick={() => { setText(value || ''); setEditing(false); }}>Cancel</button>
-      </div>
-    </form>
   );
 }
 

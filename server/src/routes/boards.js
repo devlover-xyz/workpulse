@@ -4,6 +4,7 @@
 // permanently deleting a card is limited to managers and the card's creator.
 import { Hono } from 'hono';
 import { HttpError, uid, nowIso, str, toIso, isManager, readJson } from '../util.js';
+import { cleanDescription } from '../richtext.js';
 
 const COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 const GAP = 65536;
@@ -262,6 +263,15 @@ export function boardRoutes() {
       card.id, card.org_id
     );
     const creator = await db.get('SELECT name FROM users WHERE id = ?', card.created_by);
+    // People whose desktop timer is running on this card right now (seen in the last 3 minutes).
+    const live = await db.all(
+      `SELECT u.id AS user_id, u.name AS user_name, e.start_at, u.last_seen_at
+       FROM users u JOIN time_entries e ON e.id = u.current_entry_id WHERE e.card_id = ? AND u.org_id = ?`,
+      card.id, card.org_id
+    );
+    const tracking = live
+      .filter((t) => t.last_seen_at && Date.now() - Date.parse(t.last_seen_at) < 3 * 60 * 1000)
+      .map(({ user_id, user_name, start_at }) => ({ user_id, user_name, start_at }));
     return {
       ...cardOut(card),
       list_name: list?.name,
@@ -283,6 +293,7 @@ export function boardRoutes() {
         seconds: Math.round(secondsOf(entries.filter((e) => e.status === 'approved'))),
         pending_seconds: Math.round(secondsOf(entries.filter((e) => e.status === 'pending'))),
         entries,
+        tracking,
       },
     };
   }
@@ -320,7 +331,7 @@ export function boardRoutes() {
       if (title !== card.title) { sets.push('title = ?'); params.push(title); stmts.push(logStmt(c, card, 'renamed', { from: card.title, to: title })); }
     }
     if (b.description !== undefined) {
-      const description = b.description === null ? null : str(b.description, 'description', { required: false, max: 20000 });
+      const description = cleanDescription(b.description);
       if (description !== card.description) { sets.push('description = ?'); params.push(description); stmts.push(logStmt(c, card, 'description')); }
     }
     if (b.list_id !== undefined && b.list_id !== card.list_id) {
