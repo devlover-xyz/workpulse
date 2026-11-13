@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import SwiftUI
+import WorkPulseCore
 
 @main
 struct WorkPulseApp: App {
@@ -23,6 +24,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var window: NSWindow?
     private var idleWindow: NSPanel?
     private var idleWatch: AnyCancellable?
+    private var boot: Task<Void, Never>?
     private var automation: AutomationHook?
     private var terminating = false
 
@@ -33,14 +35,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         idleWatch = model.$state.map { $0.idle != nil }.removeDuplicates().sink { [weak self] idle in
             if !idle { self?.idleWindow?.orderOut(nil) }
         }
-        automation = AutomationHook(model: model, updater: updater)
+        automation = AutomationHook(model: model, updater: updater, openURL: { [weak self] in self?.open($0) })
         let headless = automation != nil
         updater.prepareForRestart = { [weak self] in await self?.model.shutdown() }
         if !headless { updater.startAutomaticChecks() }
-        Task {
+        model.onNeedsWindow = { [weak self] in self?.showWindow() }
+        boot = Task {
             await model.boot()
             // First run: open the sign-in window so people don't have to find the menu bar icon.
             if !headless && model.screen == .login { showWindow() }
+        }
+    }
+
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        // workpulse:// links ("Start tracking" in the web dashboard), also when they launch the app.
+        NSAppleEventManager.shared().setEventHandler(self, andSelector: #selector(handleURLEvent(_:reply:)),
+                                                     forEventClass: AEEventClass(kInternetEventClass), andEventID: AEEventID(kAEGetURL))
+    }
+
+    @objc private func handleURLEvent(_ event: NSAppleEventDescriptor, reply: NSAppleEventDescriptor) {
+        guard let text = event.paramDescriptor(forKeyword: keyDirectObject)?.stringValue, let url = URL(string: text) else { return }
+        open(url)
+    }
+
+    func open(_ url: URL) {
+        guard let link = TrackLink(url: url) else { return }
+        Task {
+            await boot?.value // a link that launched the app waits for the saved session
+            await model.open(link)
         }
     }
 

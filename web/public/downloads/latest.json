@@ -1,9 +1,9 @@
 {
-  "build" : 10,
-  "notes" : "New idle prompt: a small Keep / Discard window when you come back, and a dialog in the tracker.",
-  "publishedAt" : "2026-11-13T12:27:34.588Z",
-  "sha256" : "b169970e246f19f1a31afbba4f7987e74e7227880b88dc24d5c15e01b6e6d6b8",
-  "signature" : "ti5Z3SyfS5izM0WQIi0pJN4UGIGynjgCzcTjwSUjJE27GXOX1fxqBcIKxe+CTfLFSEvBw2Zn/9OowSlsVO1MBQ==",
-  "url" : "https://workpulse.amanahworks.com/downloads/WorkPulse-1.1.7.zip",
-  "version" : "1.1.7"
+  "build" : 11,
+  "notes" : "Start tracking from a board card in the web dashboard: the timer starts on that card. The card you are tracking is shown under the project.",
+  "publishedAt" : "2026-11-13T13:04:39.187Z",
+  "sha256" : "edb74a3d2f005fd48bc5be513b199496bb617fe0efeb3262ff0cf50b99c5e72a",
+  "signature" : "I+SPOuTCE2geaZLEtdewY9KOZ7mU7lc7ZMOguV3drE05pBj0zrwzlmTTX4sTLmKz2FhzRCeO/QKXo4qGgOVuDg==",
+  "url" : "https://workpulse.amanahworks.com/downloads/WorkPulse-1.2.0.zip",
+  "version" : "1.2.0"
 }

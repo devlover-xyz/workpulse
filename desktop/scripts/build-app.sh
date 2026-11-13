@@ -36,6 +36,13 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>WPUpdateFeedURL</key><string>$FEED</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>LSUIElement</key><true/>
+  <key>CFBundleURLTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleURLName</key><string>com.workpulse.desktop.start</string>
+      <key>CFBundleURLSchemes</key><array><string>workpulse</string></array>
+    </dict>
+  </array>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSAppleEventsUsageDescription</key><string>WorkPulse reads the address of the active browser tab to record which website (domain only) you work in.</string>
   <key>NSScreenCaptureUsageDescription</key><string>WorkPulse takes periodic (optionally blurred) screenshots while the timer is running.</string>

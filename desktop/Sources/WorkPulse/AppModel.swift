@@ -28,6 +28,8 @@ final class AppModel: ObservableObject {
     @Published var signOutNotice: String?
     @Published var busy = false
     @Published var syncing = false
+    /// Why a "Start tracking" link from the web could not be followed.
+    @Published var linkNotice: String?
     @Published var selectedProjectId = ""   // "" = no project
 
     private(set) var tracker: Tracker?
@@ -37,6 +39,8 @@ final class AppModel: ObservableObject {
     let dataDir: URL
     let syncInterval: TimeInterval
     var onIdle: (() -> Void)?
+    /// Asks for the window (sign-in, or to show `linkNotice`).
+    var onNeedsWindow: (() -> Void)?
 
     init() {
         let env = ProcessInfo.processInfo.environment
@@ -203,6 +207,7 @@ final class AppModel: ObservableObject {
         config = SavedConfig(serverURL: config.serverURL)
         saveConfig()
         signOutNotice = reason
+        linkNotice = nil
         screen = .login
     }
 
@@ -217,6 +222,7 @@ final class AppModel: ObservableObject {
 
     func start() {
         guard let tracker else { return }
+        linkNotice = nil
         tracker.start(selectedProject)
         syncSoon()
     }
@@ -236,6 +242,27 @@ final class AppModel: ObservableObject {
     func projectChanged() {
         guard let tracker, state.running, tracker.state.projectId != selectedProject else { return }
         tracker.switchProject(selectedProject)
+        syncSoon()
+    }
+
+    /// "Start tracking" on a board card in the web dashboard: start (or move) the timer onto that
+    /// project and card.
+    func open(_ link: TrackLink) async {
+        guard screen == .tracker, let tracker else {
+            onNeedsWindow?() // not signed in yet
+            return
+        }
+        if !tracker.projects.contains(where: { $0.id == link.projectId }) { await refreshFromServer() }
+        guard tracker.projects.contains(where: { $0.id == link.projectId }) else {
+            linkNotice = "That project is not available for \(user?.name ?? "this account"). Sign in here with the same account as in the browser."
+            onNeedsWindow?()
+            return
+        }
+        linkNotice = nil
+        let s = tracker.state
+        if s.running, s.idle == nil, s.projectId == link.projectId, s.cardId == link.cardId { return } // already on it
+        selectedProjectId = link.projectId
+        tracker.switchProject(link.projectId, cardId: link.cardId, cardTitle: link.cardTitle)
         syncSoon()
     }
 

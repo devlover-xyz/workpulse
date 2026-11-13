@@ -69,11 +69,13 @@ public struct TrackerConfig: Codable, Sendable {
 
 public struct EntryBody: Codable, Equatable, Sendable {
     public var projectId: String?
+    /// Board card the time is tracked on (tracking started from the web board).
+    public var cardId: String?
     public var startAt: String
     public var endAt: String
     public var running: Bool
     enum CodingKeys: String, CodingKey {
-        case projectId = "project_id", startAt = "start_at", endAt = "end_at", running
+        case projectId = "project_id", cardId = "card_id", startAt = "start_at", endAt = "end_at", running
     }
 }
 
@@ -129,6 +131,8 @@ public struct Outbox: Codable, Equatable, Sendable {
 public struct SavedEntry: Codable, Equatable, Sendable {
     public var id: String
     public var projectId: String?
+    public var cardId: String?
+    public var cardTitle: String?
     public var start: Double
     public var end: Double
 }
@@ -161,6 +165,8 @@ public struct TrackerState: Equatable, Sendable {
     public var running = false
     public var entryId: String?
     public var projectId: String?
+    public var cardId: String?
+    public var cardTitle: String?
     public var elapsedSeconds = 0
     public var idle: IdleInfo?
     public var todaySeconds = 0

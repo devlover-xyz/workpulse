@@ -16,10 +16,13 @@ final class AutomationHook {
     private var ack = ""
     private var busy = false
 
-    init?(model: AppModel, updater: Updater) {
+    private let openURL: (URL) -> Void
+
+    init?(model: AppModel, updater: Updater, openURL: @escaping (URL) -> Void) {
         guard let path = ProcessInfo.processInfo.environment["WP_E2E_DIR"] else { return nil }
         self.model = model
         self.updater = updater
+        self.openURL = openURL
         dir = URL(fileURLWithPath: path, isDirectory: true)
         let t = Timer(timeInterval: 0.2, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.poll() } }
         RunLoop.main.add(t, forMode: .common)
@@ -35,6 +38,7 @@ final class AutomationHook {
         var project: String?
         var file: String?
         var view: String?
+        var url: String?
     }
 
     private func poll() {
@@ -67,6 +71,7 @@ final class AutomationHook {
         case "discard": model.resolveIdle(keep: false)
         case "sync": await model.syncNow()
         case "syncNow": await model.manualSync()
+        case "openURL": if let url = c.url.flatMap(URL.init(string:)) { openURL(url) }
         case "logout": await model.logout()
         case "checkUpdate": await updater.check()
         case "installUpdate": await updater.install()
@@ -118,6 +123,9 @@ final class AutomationHook {
             "online": s.online,
             "queued": s.queued,
             "currentProject": model.currentProjectName ?? NSNull(),
+            "card": s.cardTitle ?? NSNull(),
+            "cardId": s.cardId ?? NSNull(),
+            "linkNotice": model.linkNotice ?? NSNull(),
             "menuBar": model.menuBarTitle,
             "appVersion": updater.currentVersion,
             "appBuild": updater.currentBuild,

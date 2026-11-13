@@ -266,6 +266,9 @@ struct TrackerView: View {
 
             VStack(spacing: 14) {
                 UpdateBanner()
+                if let notice = model.linkNotice {
+                    Notice(title: "Could not start tracking", message: notice, tint: Theme.amber, background: Theme.amberBg, border: Theme.amberBorder)
+                }
                 timerCard
                 stats
                 privacy
@@ -382,6 +385,16 @@ struct TrackerView: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Project").font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.textMuted)
                 projectPicker
+                if running, let card = model.state.cardTitle {
+                    HStack(spacing: 8) {
+                        Image(systemName: "rectangle.stack").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.green)
+                        Text(card).font(.system(size: 13, weight: .medium)).lineLimit(1).truncationMode(.tail)
+                    }
+                    .padding(.top, 4)
+                    .help("Tracking on the board card “\(card)”")
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel("Card: \(card)")
+                }
             }
 
             VStack(spacing: 6) {

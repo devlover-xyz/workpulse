@@ -16,7 +16,7 @@ public final class Tracker {
     /// Captures the screen blurred at `blurLevel` ("none" = sharp) and returns a data URL.
     public typealias ScreenCapture = (_ blurLevel: String) async throws -> String?
 
-    struct Entry { var id: String; var projectId: String?; var start: Double; var end: Double }
+    struct Entry { var id: String; var projectId: String?; var cardId: String? = nil; var cardTitle: String? = nil; var start: Double; var end: Double }
     struct Idle { var start: Double; var frozenAt: Double; var detectedAt: Double; var returnedAt: Double? }
     struct Bucket { var active = 0.0; var total = 0.0; var entryId = ""; var projectId: String?; var dirty = false }
 
@@ -114,10 +114,10 @@ public final class Tracker {
     public var isIdle: Bool { idle != nil }
 
     @discardableResult
-    public func start(_ projectId: String?) -> String {
+    public func start(_ projectId: String?, cardId: String? = nil, cardTitle: String? = nil) -> String {
         if entry != nil { stop() }
         let now = clock()
-        let e = Entry(id: UUID().uuidString.lowercased(), projectId: projectId, start: now, end: now)
+        let e = Entry(id: UUID().uuidString.lowercased(), projectId: projectId, cardId: cardId, cardTitle: cardTitle, start: now, end: now)
         entry = e
         lastTick = now
         lastQueued = now
@@ -145,11 +145,11 @@ public final class Tracker {
     }
 
     @discardableResult
-    public func switchProject(_ projectId: String?) -> String {
-        guard entry != nil else { return start(projectId) }
+    public func switchProject(_ projectId: String?, cardId: String? = nil, cardTitle: String? = nil) -> String {
+        guard entry != nil else { return start(projectId, cardId: cardId, cardTitle: cardTitle) }
         if idle != nil { resolveIdle(keep: false) }
         stop()
-        return start(projectId)
+        return start(projectId, cardId: cardId, cardTitle: cardTitle)
     }
 
     /// keep = count the idle period as (inactive) work time; otherwise discard it and start fresh.
@@ -167,12 +167,12 @@ public final class Tracker {
             persist()
             onChange?()
         } else {
-            let projectId = entry!.projectId
+            let (projectId, cardId, cardTitle) = (entry!.projectId, entry!.cardId, entry!.cardTitle)
             entry!.end = max(entry!.start, i.start)
             dropSeconds(after: i.start)
             idle = nil
             finishEntry()
-            start(projectId)
+            start(projectId, cardId: cardId, cardTitle: cardTitle)
         }
     }
 
@@ -288,13 +288,13 @@ public final class Tracker {
 
     func recover(_ saved: SavedEntry) {
         // The app quit or crashed while tracking: close the entry at its last saved end.
-        outbox.entries[saved.id] = EntryBody(projectId: saved.projectId, startAt: ISO.string(saved.start), endAt: ISO.string(saved.end), running: false)
+        outbox.entries[saved.id] = EntryBody(projectId: saved.projectId, cardId: saved.cardId, startAt: ISO.string(saved.start), endAt: ISO.string(saved.end), running: false)
         persist()
     }
 
     func queueEntry(running: Bool) {
         guard let e = entry else { return }
-        outbox.entries[e.id] = EntryBody(projectId: e.projectId, startAt: ISO.string(e.start), endAt: ISO.string(e.end), running: running)
+        outbox.entries[e.id] = EntryBody(projectId: e.projectId, cardId: e.cardId, startAt: ISO.string(e.start), endAt: ISO.string(e.end), running: running)
     }
 
     func flushBuckets() {
@@ -562,7 +562,7 @@ public final class Tracker {
         s.today = today
         s.month = month
         s.lastProjectId = lastProjectId
-        s.entry = entry.map { SavedEntry(id: $0.id, projectId: $0.projectId, start: $0.start, end: $0.end) }
+        s.entry = entry.map { SavedEntry(id: $0.id, projectId: $0.projectId, cardId: $0.cardId, cardTitle: $0.cardTitle, start: $0.start, end: $0.end) }
         store.save(s)
     }
 
@@ -572,6 +572,8 @@ public final class Tracker {
         s.running = entry != nil
         s.entryId = entry?.id
         s.projectId = entry?.projectId
+        s.cardId = entry?.cardId
+        s.cardTitle = entry?.cardTitle
         s.elapsedSeconds = entry.map { Int(($0.end - $0.start).rounded(.down)) } ?? 0
         s.idle = idleInfo()
         s.todaySeconds = todaySeconds()

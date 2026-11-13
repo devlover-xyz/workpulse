@@ -146,3 +146,64 @@ test('native macOS app keeps tracking offline and syncs when the server is reach
     fs.rmSync(userData, { recursive: true, force: true });
   }
 });
+
+test('"Start tracking" on a board card opens the desktop app and tracks time on that card', async ({ page }) => {
+  const env = await createOrg();
+  const P = env.projects.website.id;
+  const board = await call('GET', `/boards/${P}`, { token: env.member.token });
+  const card = await call('POST', `/lists/${board.lists[0].id}/cards`, { token: env.member.token, body: { title: 'Design login page' } });
+  const { userData, idleFile } = profile('workpulse-link-');
+  const app = await DesktopApp.launch(userData, idleFile);
+
+  try {
+    await app.send('login', { email: env.member.user.email, password: 'password123' });
+
+    // The button in the web card is a workpulse:// link with the project, card and card title.
+    await uiLogin(page, env.member.user.email);
+    await page.goto(`/boards/${P}?card=${card.id}`);
+    const dialog = page.getByRole('dialog', { name: 'Card' });
+    const start = dialog.getByRole('link', { name: '▶ Start tracking' });
+    const href = await start.getAttribute('href');
+    expect(href).toBe(`workpulse://start?project=${P}&card=${card.id}&title=Design%20login%20page`);
+    await expect(dialog.getByRole('button', { name: '+ Log time' })).toBeVisible(); // manual time stays
+
+    // The desktop app receives the link and starts the timer on the card.
+    await app.send('openURL', { url: href });
+    let s = await app.waitFor((st) => st.running && st.elapsed >= 2, { message: 'timer started by the link' });
+    expect(s).toMatchObject({ currentProject: 'Website Redesign', selectedProject: 'Website Redesign', card: 'Design login page', cardId: card.id, linkNotice: null });
+    const firstElapsed = s.elapsed;
+
+    // Opening the same link again does not restart the timer.
+    await app.send('openURL', { url: href });
+    s = await app.waitFor((st) => st.elapsed > firstElapsed, { message: 'timer kept running' });
+    expect(s.card).toBe('Design login page');
+
+    // The card shows the live timer and the tracked time.
+    await app.send('sync');
+    await page.reload();
+    await expect(dialog.getByRole('status').filter({ hasText: 'tracking this card now' })).toContainText('You are tracking this card now');
+    await expect(dialog.getByRole('link', { name: '▶ Start tracking' })).toHaveCount(0);
+    if (process.env.BOARD_SHOTS) await page.screenshot({ path: `${process.env.BOARD_SHOTS}/tracking.png` });
+    if (process.env.BOARD_SHOTS) await app.send('snapshot', { file: `${process.env.BOARD_SHOTS}/desktop-card.png` });
+
+    // A link to a project this account cannot see is refused with an explanation.
+    await app.send('openURL', { url: 'workpulse://start?project=does-not-exist&card=nope' });
+    s = await app.waitFor((st) => st.linkNotice, { message: 'refusal notice' });
+    expect(s.linkNotice).toContain('not available');
+    expect(s).toMatchObject({ running: true, card: 'Design login page' });
+
+    // Choosing another project in the app leaves the card; stopping syncs the time to the card.
+    await app.send('select', { project: 'Mobile App' });
+    s = await app.waitFor((st) => st.currentProject === 'Mobile App', { message: 'project switch' });
+    expect(s.card).toBeNull();
+    await app.send('stop');
+    await app.send('sync');
+    const detail = await call('GET', `/cards/${card.id}`, { token: env.member.token });
+    expect(detail.time.tracking).toEqual([]);
+    expect(detail.time.entries).toHaveLength(1);
+    expect(detail.time.entries[0]).toMatchObject({ source: 'tracker', user_id: env.member.user.id });
+    expect(detail.time.seconds).toBeGreaterThanOrEqual(2);
+  } finally {
+    await app.quit();
+  }
+});
