@@ -26,7 +26,16 @@ export function createApp(resolve) {
   });
   app.use('*', bodyLimit({ maxSize: 15 * 1024 * 1024, onError: (c) => c.json({ error: 'Payload too large' }, 413) }));
 
-  app.get('/health', (c) => c.json({ ok: true }));
+  // Also probes the database, so a lost DB connection shows up as an unhealthy container.
+  app.get('/health', async (c) => {
+    try {
+      await c.get('db').get('SELECT 1 AS ok');
+      return c.json({ ok: true });
+    } catch (err) {
+      console.error('health: database check failed:', err.message);
+      return c.json({ ok: false, error: 'database unavailable' }, 503);
+    }
+  });
   app.route('/', authRoutes());
   app.use('*', authMiddleware);
   app.route('/', orgRoutes());

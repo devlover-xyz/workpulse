@@ -66,6 +66,20 @@ if [ ! -f .env ]; then
   echo "created .env with a new JWT_SECRET"
 fi
 sed -i '/^APP_PORT=/d' .env && echo "APP_PORT=$APP_PORT" >> .env
+# The container bind-mounts /var/run/mysqld. By default systemd deletes and recreates that directory
+# whenever MySQL restarts, leaving the container with a stale, empty mount (every query -> ENOENT).
+# Keep the directory across restarts.
+for UNIT in mysql mariadb; do
+  if systemctl cat "$UNIT" >/dev/null 2>&1; then
+    DROPIN="/etc/systemd/system/$UNIT.service.d/workpulse-keep-socket-dir.conf"
+    if [ ! -f "$DROPIN" ]; then
+      mkdir -p "$(dirname "$DROPIN")"
+      printf '# Keep /run/mysqld across MySQL restarts so the workpulse container keeps a live socket.\n[Service]\nRuntimeDirectoryPreserve=yes\n' > "$DROPIN"
+      systemctl daemon-reload
+      echo "installed $DROPIN"
+    fi
+  fi
+done
 docker compose up -d --build --remove-orphans
 docker image prune -f >/dev/null
 for i in $(seq 1 30); do
