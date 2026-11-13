@@ -41,9 +41,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func showWindow() {
         if automation != nil { return }
         if window == nil {
-            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 340, height: 520),
+            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: Theme.width, height: 520),
                              styleMask: [.titled, .closable], backing: .buffered, defer: false)
             w.title = "WorkPulse"
+            w.appearance = NSAppearance(named: .darkAqua)
+            w.backgroundColor = NSColor(Theme.bg)
+            w.titlebarAppearsTransparent = true
             w.isReleasedWhenClosed = false
             w.contentView = NSHostingView(rootView: ContentView().environmentObject(model).environmentObject(updater))
             w.center()

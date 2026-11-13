@@ -1,71 +1,204 @@
 import SwiftUI
 import WorkPulseCore
 
+/// The tracker's own dark palette (the window looks the same in light and dark mode).
+enum Theme {
+    static let width: CGFloat = 360
+
+    static let bg = Color(hex: "#1C1C1F")
+    static let surface = Color(hex: "#232327")
+    static let surfaceRaised = Color(hex: "#2A2A2F")
+    static let hover = Color(hex: "#2E2E32")
+    static let border = Color(hex: "#2C2C31")
+    static let borderStrong = Color(hex: "#3A3A40")
+    static let divider = Color(hex: "#333338")
+
+    static let text = Color(hex: "#F4F4F6")
+    static let textMuted = Color(hex: "#A3A3AB")
+    static let textDim = Color(hex: "#8E8E96")
+    static let icon = Color(hex: "#C7C7CE")
+
+    static let green = Color(hex: "#34D399")
+    static let onGreen = Color(hex: "#0B2417")
+    static let runningBg = Color(hex: "#1F2A24")
+    static let runningBorder = Color(hex: "#2F5A43")
+
+    static let link = Color(hex: "#8AB4FF")
+    static let onLink = Color(hex: "#0B1A33")
+    static let infoBg = Color(hex: "#1D2636")
+    static let infoBorder = Color(hex: "#2F4470")
+
+    static let danger = Color(hex: "#FF8A80")
+    static let dangerBg = Color(hex: "#33201F")
+    static let dangerBorder = Color(hex: "#5C302C")
+
+    static let amber = Color(hex: "#FBBF24")
+    static let amberBg = Color(hex: "#2B2618")
+    static let amberBorder = Color(hex: "#5A4A1F")
+
+    static let accent = Color(hex: "#8B7CFF")
+    static let avatarBg = Color(hex: "#3B3470")
+    static let avatarFg = Color(hex: "#D9D3FF")
+}
+
 struct ContentView: View {
     @EnvironmentObject var model: AppModel
 
     var body: some View {
-        VStack(spacing: 12) {
-            UpdateBanner()
+        Group {
             switch model.screen {
             case .login: LoginView()
             case .tracker: TrackerView()
             }
         }
-        .padding(18)
-        .frame(width: 340)
+        .frame(width: Theme.width)
+        .foregroundStyle(Theme.text)
+        .background(Theme.bg)
+        .environment(\.colorScheme, .dark)
     }
 }
 
-struct Brand: View {
-    var size: CGFloat = 18
-    var body: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "record.circle").foregroundStyle(.indigo)
-            Text("WorkPulse").fontWeight(.bold)
+// MARK: - Buttons
+
+/// The big filled action button (Start tracking / Stop / Sign in).
+struct FilledButtonStyle: ButtonStyle {
+    var background: Color = Theme.green
+    var foreground: Color = Theme.onGreen
+    var height: CGFloat = 52
+    var fontSize: CGFloat = 16
+
+    func makeBody(configuration: Configuration) -> some View {
+        Styled(configuration: configuration, style: self)
+    }
+
+    private struct Styled: View {
+        let configuration: Configuration
+        let style: FilledButtonStyle
+        @Environment(\.isEnabled) private var enabled
+        @State private var hovering = false
+
+        var body: some View {
+            configuration.label
+                .font(.system(size: style.fontSize, weight: .semibold))
+                .foregroundStyle(style.foreground)
+                .frame(maxWidth: .infinity)
+                .frame(height: style.height)
+                .background(style.background, in: RoundedRectangle(cornerRadius: style.height >= 48 ? 12 : 10))
+                .brightness(hovering && enabled ? 0.06 : 0)
+                .opacity(!enabled ? 0.45 : configuration.isPressed ? 0.85 : 1)
+                .contentShape(Rectangle())
+                .onHover { hovering = $0 }
         }
-        .font(.system(size: size))
     }
 }
+
+/// Transparent button that lights up on hover (icon buttons, menu rows, secondary actions).
+struct GhostButtonStyle: ButtonStyle {
+    var foreground: Color = Theme.text
+    var height: CGFloat = 40
+    var alignment: Alignment = .leading
+    var bordered = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        Styled(configuration: configuration, style: self)
+    }
+
+    private struct Styled: View {
+        let configuration: Configuration
+        let style: GhostButtonStyle
+        @State private var hovering = false
+
+        var body: some View {
+            configuration.label
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(style.foreground)
+                .padding(.horizontal, style.alignment == .center ? 0 : 12)
+                .frame(maxWidth: .infinity, alignment: style.alignment)
+                .frame(height: style.height)
+                .background(hovering || configuration.isPressed ? Theme.hover : .clear, in: RoundedRectangle(cornerRadius: 8))
+                .overlay {
+                    if style.bordered { RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.borderStrong) }
+                }
+                .contentShape(Rectangle())
+                .onHover { hovering = $0 }
+        }
+    }
+}
+
+/// Text link (Open dashboard, Quit, …).
+struct LinkButtonStyle: ButtonStyle {
+    var color: Color = Theme.link
+    var size: CGFloat = 13
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: size, weight: .semibold))
+            .foregroundStyle(color)
+            .opacity(configuration.isPressed ? 0.7 : 1)
+            .contentShape(Rectangle())
+    }
+}
+
+// MARK: - Sign in
 
 struct LoginView: View {
     @EnvironmentObject var model: AppModel
+    @EnvironmentObject var updater: Updater
     @State private var email = ""
     @State private var password = ""
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Brand(size: 22)
-            Text("Sign in to start tracking your work time.").font(.callout).foregroundStyle(.secondary)
-            if let notice = model.signOutNotice {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("You have been signed out").fontWeight(.semibold)
-                    Text(notice).fixedSize(horizontal: false, vertical: true)
+        VStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 16) {
+                HStack(spacing: 12) {
+                    Image(systemName: "record.circle")
+                        .font(.system(size: 20, weight: .semibold))
+                        .foregroundStyle(Theme.avatarFg)
+                        .frame(width: 40, height: 40)
+                        .background(Theme.avatarBg, in: RoundedRectangle(cornerRadius: 12))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("WorkPulse").font(.system(size: 15, weight: .semibold))
+                        Text("Sign in to start tracking your time").font(.system(size: 12)).foregroundStyle(Theme.textMuted)
+                    }
                 }
-                .font(.callout)
-                .padding(8)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color.orange.opacity(0.15), in: RoundedRectangle(cornerRadius: 6))
-                .accessibilityIdentifier("signOutNotice")
+
+                UpdateBanner()
+
+                if let notice = model.signOutNotice {
+                    Notice(title: "You have been signed out", message: notice, tint: Theme.amber, background: Theme.amberBg, border: Theme.amberBorder)
+                        .accessibilityIdentifier("signOutNotice")
+                }
+
+                VStack(alignment: .leading, spacing: 12) {
+                    LabeledField("Server URL") { TextField("", text: $model.serverURL, prompt: Text("http://localhost:4000")).textContentType(.URL) }
+                    LabeledField("Email") { TextField("", text: $email, prompt: Text("you@company.com")).textContentType(.username) }
+                    LabeledField("Password") { SecureField("", text: $password, prompt: Text("Password")).textContentType(.password) }
+                }
+
+                if let err = model.loginError {
+                    Text(err).font(.system(size: 13)).foregroundStyle(Theme.danger).fixedSize(horizontal: false, vertical: true)
+                }
+
+                Button {
+                    Task { await model.login(email: email, password: password) }
+                } label: {
+                    Text(model.busy ? "Signing in…" : "Sign in")
+                }
+                .buttonStyle(FilledButtonStyle())
+                .keyboardShortcut(.defaultAction)
+                .disabled(model.busy || email.isEmpty || password.isEmpty)
             }
-            LabeledField("Server URL") { TextField("http://localhost:4000", text: $model.serverURL).textContentType(.URL) }
-            LabeledField("Email") { TextField("you@company.com", text: $email).textContentType(.username) }
-            LabeledField("Password") { SecureField("Password", text: $password).textContentType(.password) }
-            if let err = model.loginError {
-                Text(err).foregroundStyle(.red).font(.callout)
+            .padding(EdgeInsets(top: 18, leading: 20, bottom: 20, trailing: 20))
+
+            Footer {
+                HStack(spacing: 14) {
+                    if updater.isSupported {
+                        Button("Check for updates") { Task { await updater.check() } }
+                            .buttonStyle(LinkButtonStyle(color: Theme.textMuted, size: 12))
+                    }
+                    Button("Quit") { NSApp.terminate(nil) }.buttonStyle(LinkButtonStyle(color: Theme.danger))
+                }
             }
-            Button {
-                Task { await model.login(email: email, password: password) }
-            } label: {
-                Text(model.busy ? "Signing in…" : "Sign in").frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
-            .keyboardShortcut(.defaultAction)
-            .disabled(model.busy || email.isEmpty || password.isEmpty)
-            Divider()
-            VersionLine()
-            Button("Quit WorkPulse") { NSApp.terminate(nil) }.buttonStyle(.link).font(.callout)
         }
     }
 }
@@ -78,100 +211,289 @@ struct LabeledField<Content: View>: View {
         self.content = content()
     }
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(label).font(.caption).foregroundStyle(.secondary)
-            content.textFieldStyle(.roundedBorder)
+        VStack(alignment: .leading, spacing: 6) {
+            Text(label).font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.textMuted)
+            content
+                .textFieldStyle(.plain)
+                .font(.system(size: 14))
+                .foregroundStyle(Theme.text)
+                .padding(.horizontal, 12)
+                .frame(height: 40)
+                .background(Theme.surface, in: RoundedRectangle(cornerRadius: 10))
+                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.borderStrong))
+                .accessibilityLabel(label)
         }
     }
 }
 
-struct TrackerView: View {
-    @EnvironmentObject var model: AppModel
+struct Notice: View {
+    let title: String
+    let message: String
+    let tint: Color
+    let background: Color
+    let border: Color
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Brand(size: 15)
-                    Text("\(model.user?.name ?? "") · \(model.org?.name ?? "")").font(.caption).foregroundStyle(.secondary)
-                }
-                Spacer()
-                SyncPill(online: model.state.online, queued: model.state.queued)
-            }
-
-            VStack(spacing: 10) {
-                Picker("Project", selection: $model.selectedProjectId) {
-                    Text("No project").tag("")
-                    ForEach(model.projects) { p in
-                        HStack {
-                            Circle().fill(Color(hex: p.color)).frame(width: 8, height: 8)
-                            Text(p.name)
-                        }.tag(p.id)
-                    }
-                }
-                .onChange(of: model.selectedProjectId) { model.projectChanged() }
-
-                Text(Format.clock(model.state.elapsedSeconds))
-                    .font(.system(size: 44, weight: .light, design: .rounded))
-                    .monospacedDigit()
-                    .accessibilityIdentifier("timer")
-
-                Button(action: model.toggle) {
-                    Text(model.state.running ? "Stop" : "Start")
-                        .font(.headline)
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(model.state.running ? .red : .green)
-                .controlSize(.large)
-                .disabled(model.state.idle != nil)
-            }
-            .padding(14)
-            .background(RoundedRectangle(cornerRadius: 12).fill(.background.secondary))
-
-            HStack(spacing: 8) {
-                StatBox(label: "Today", value: Format.hm(model.state.todaySeconds))
-                StatBox(label: "This month", value: Format.hm(model.state.monthSeconds))
-                StatBox(label: "Activity", value: model.state.activityPct.map { "\($0)%" } ?? "–")
-            }
-
-            if let idle = model.state.idle {
-                IdlePrompt(idle: idle)
-            }
-
-            Text(privacyText).font(.caption2).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-
-            if model.settings.screenshotsEnabled && !Sensors.hasScreenRecordingPermission {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Screenshots are paused: Screen Recording is not allowed for WorkPulse.")
-                        .font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
-                    Button("Allow Screen Recording…") { Sensors.requestScreenRecordingPermission() }
-                        .buttonStyle(.link).font(.caption)
-                    Text("After switching it on, quit and reopen WorkPulse.")
-                        .font(.caption2).foregroundStyle(.secondary)
-                }
-            }
-
-            Divider()
-            VersionLine()
-            HStack {
-                Button("Open dashboard", action: model.openDashboard)
-                Spacer()
-                Button("Sign out") { Task { await model.logout() } }
-                Button("Quit") { NSApp.terminate(nil) }
-            }
-            .buttonStyle(.link)
-            .font(.callout)
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(tint)
+            Text(message).font(.system(size: 12)).foregroundStyle(Theme.text).fixedSize(horizontal: false, vertical: true)
         }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(background, in: RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(border))
+    }
+}
+
+// MARK: - Tracker
+
+struct TrackerView: View {
+    @EnvironmentObject var model: AppModel
+    @EnvironmentObject var updater: Updater
+    @State private var menuOpen = false
+    @State private var startedAt: Date?
+
+    private var running: Bool { model.state.running }
+    private var selectedProject: Project? { model.projects.first { $0.id == model.selectedProjectId } }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            header
+
+            VStack(spacing: 14) {
+                UpdateBanner()
+                timerCard
+                if let idle = model.state.idle {
+                    IdlePrompt(idle: idle)
+                }
+                stats
+                privacy
+                if model.settings.screenshotsEnabled && !Sensors.hasScreenRecordingPermission {
+                    screenRecordingWarning
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.bottom, 16)
+
+            Footer {
+                Button(action: model.openDashboard) {
+                    HStack(spacing: 6) {
+                        Text("Open dashboard")
+                        Image(systemName: "arrow.up.right").font(.system(size: 11, weight: .bold))
+                    }
+                    .frame(minHeight: 44)
+                }
+                .buttonStyle(LinkButtonStyle())
+            }
+        }
+        .overlay(alignment: .topTrailing) {
+            if menuOpen { overflowMenu }
+        }
+        .onAppear(perform: syncStart)
+        .onChange(of: model.state.running) { syncStart() }
+        .onChange(of: model.state.entryId) { syncStart() }
+    }
+
+    /// The running entry's start time, for "Tracking since 09:41".
+    private func syncStart() {
+        startedAt = running ? Date().addingTimeInterval(-Double(model.state.elapsedSeconds)) : nil
+    }
+
+    // MARK: Header
+
+    private var header: some View {
+        HStack(spacing: 12) {
+            Text(String((model.user?.name ?? "?").trimmingCharacters(in: .whitespaces).prefix(1)).uppercased())
+                .font(.system(size: 16, weight: .bold))
+                .foregroundStyle(Theme.avatarFg)
+                .frame(width: 40, height: 40)
+                .background(Theme.avatarBg, in: RoundedRectangle(cornerRadius: 12))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(model.user?.name ?? "").font(.system(size: 15, weight: .semibold)).lineLimit(1)
+                Text(model.org?.name ?? "").font(.system(size: 12)).foregroundStyle(Theme.textMuted).lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            SyncStatus(online: model.state.online, queued: model.state.queued)
+            Button { menuOpen.toggle() } label: {
+                Image(systemName: "ellipsis").font(.system(size: 15, weight: .bold))
+            }
+            .buttonStyle(GhostButtonStyle(foreground: Theme.icon, height: 32, alignment: .center))
+            .frame(width: 32)
+            .accessibilityLabel("More options")
+        }
+        .padding(EdgeInsets(top: 18, leading: 20, bottom: 14, trailing: 20))
+    }
+
+    private var overflowMenu: some View {
+        ZStack(alignment: .topTrailing) {
+            // Click anywhere else to close.
+            Color.black.opacity(0.001).onTapGesture { menuOpen = false }
+            VStack(spacing: 0) {
+                if updater.isSupported {
+                    Button("Check for updates") {
+                        menuOpen = false
+                        Task { await updater.check() }
+                    }
+                    .buttonStyle(GhostButtonStyle())
+                    Rectangle().fill(Theme.borderStrong).frame(height: 1).padding(.horizontal, 6).padding(.vertical, 4)
+                }
+                Button("Sign out") {
+                    menuOpen = false
+                    Task { await model.logout() }
+                }
+                .buttonStyle(GhostButtonStyle())
+                Button("Quit WorkPulse") { NSApp.terminate(nil) }
+                    .buttonStyle(GhostButtonStyle(foreground: Theme.danger))
+            }
+            .padding(6)
+            .frame(width: 200)
+            .background(Theme.surfaceRaised, in: RoundedRectangle(cornerRadius: 12))
+            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.borderStrong))
+            .shadow(color: .black.opacity(0.45), radius: 16, y: 12)
+            .padding(.top, 58)
+            .padding(.trailing, 16)
+        }
+    }
+
+    // MARK: Timer card
+
+    private var timerCard: some View {
+        VStack(spacing: 18) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Project").font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.textMuted)
+                projectPicker
+            }
+
+            VStack(spacing: 6) {
+                Text(Format.timer(model.state.elapsedSeconds))
+                    .font(.system(size: 52, weight: .semibold))
+                    .monospacedDigit()
+                    .tracking(-1.5)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                    .foregroundStyle(running ? Theme.text : Theme.textDim)
+                    .accessibilityIdentifier("timer")
+                HStack(spacing: 6) {
+                    if running && model.state.idle == nil { PulseDot() }
+                    Text(statusText).font(.system(size: 13)).foregroundStyle(Theme.textMuted)
+                }
+            }
+            .padding(.vertical, 4)
+
+            Button(action: model.toggle) {
+                HStack(spacing: 10) {
+                    Image(systemName: running ? "stop.fill" : "play.fill").font(.system(size: 13))
+                    Text(running ? "Stop" : "Start tracking")
+                }
+            }
+            .buttonStyle(FilledButtonStyle(background: running ? Theme.text : Theme.green, foreground: running ? Theme.bg : Theme.onGreen))
+            .disabled(model.state.idle != nil)
+        }
+        .padding(20)
+        .background(running ? Theme.runningBg : Theme.surface, in: RoundedRectangle(cornerRadius: 16))
+        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(running ? Theme.runningBorder : Theme.border))
+        .animation(.easeInOut(duration: 0.2), value: running)
+    }
+
+    private var statusText: String {
+        if model.state.idle != nil { return "Paused while you were away" }
+        guard running else { return "Ready when you are" }
+        guard let startedAt else { return "Tracking" }
+        return "Tracking since \(startedAt.formatted(date: .omitted, time: .shortened))"
+    }
+
+    private var projectPicker: some View {
+        Menu {
+            Picker("Project", selection: $model.selectedProjectId) {
+                Text("No project").tag("")
+                ForEach(model.projects) { p in Text(p.name).tag(p.id) }
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+        } label: {
+            HStack(spacing: 11) {
+                Circle().fill(selectedProject.map { Color(hex: $0.color) } ?? Theme.textDim).frame(width: 9, height: 9)
+                Text(selectedProject?.name ?? "No project")
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(Theme.text)
+                    .lineLimit(1)
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.textMuted)
+            }
+            .padding(.horizontal, 14)
+            .frame(height: 44)
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 10))
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.borderStrong))
+            .contentShape(Rectangle())
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .accessibilityLabel("Project")
+        .onChange(of: model.selectedProjectId) { model.projectChanged() }
+    }
+
+    // MARK: Stats, privacy
+
+    private var stats: some View {
+        HStack(spacing: 0) {
+            StatCell(label: "Today", value: Format.hm(model.state.todaySeconds))
+            Rectangle().fill(Theme.divider).frame(width: 1)
+            StatCell(label: "This month", value: Format.hm(model.state.monthSeconds))
+            Rectangle().fill(Theme.divider).frame(width: 1)
+            StatCell(label: "Activity", value: model.state.activityPct.map { "\($0)%" } ?? "—")
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 14))
+    }
+
+    private var privacy: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "shield").font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.textMuted).padding(.top, 1)
+            Text(privacyText)
+                .font(.system(size: 12))
+                .lineSpacing(3)
+                .foregroundStyle(Theme.textMuted)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 4)
     }
 
     var privacyText: String {
         let s = model.settings
-        return [
-            s.screenshotsEnabled ? "Screenshots every ~\(Int(s.screenshotIntervalMin)) min\(s.screenshotBlur == "none" ? "" : " (\(s.screenshotBlur) blur)")" : "Screenshots off",
-            s.trackApps ? (s.trackUrls ? "Apps & websites tracked" : "Apps tracked") : "Apps not tracked",
-            "Keystrokes are counted, never recorded.",
-        ].joined(separator: " · ")
+        let shots = s.screenshotsEnabled
+            ? "\(s.screenshotBlur == "none" ? "Screenshot" : "Blurred screenshot") every ~\(Int(s.screenshotIntervalMin)) min."
+            : "Screenshots off."
+        let apps = s.trackApps ? (s.trackUrls ? "Apps & sites tracked." : "Apps tracked.") : "Apps not tracked."
+        return "\(shots) \(apps) Keystrokes counted, never recorded."
+    }
+
+    private var screenRecordingWarning: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Screenshots are paused").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.amber)
+            Text("Screen Recording is not allowed for WorkPulse. After switching it on, quit and reopen WorkPulse.")
+                .font(.system(size: 12)).foregroundStyle(Theme.text).fixedSize(horizontal: false, vertical: true)
+            Button("Allow Screen Recording…") { Sensors.requestScreenRecordingPermission() }
+                .buttonStyle(LinkButtonStyle(size: 12))
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.amberBg, in: RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.amberBorder))
+    }
+}
+
+struct PulseDot: View {
+    @State private var dim = false
+    var body: some View {
+        Circle().fill(Theme.green).frame(width: 8, height: 8)
+            .opacity(dim ? 0.35 : 1)
+            .onAppear {
+                withAnimation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true)) { dim = true }
+            }
+            .accessibilityHidden(true)
     }
 }
 
@@ -180,44 +502,148 @@ struct IdlePrompt: View {
     let idle: IdleInfo
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Label("You were away", systemImage: "moon.zzz.fill").font(.headline)
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Image(systemName: "moon.zzz.fill").foregroundStyle(Theme.amber)
+                Text("You were away").font(.system(size: 14, weight: .semibold))
+            }
             Text("No keyboard or mouse activity since \(idle.since.formatted(date: .omitted, time: .shortened)) (\(idle.minutes) min). Keep this time?")
-                .font(.callout)
+                .font(.system(size: 12))
+                .lineSpacing(2)
+                .foregroundStyle(Theme.text)
                 .fixedSize(horizontal: false, vertical: true)
-            HStack {
-                Button("Keep time") { model.resolveIdle(keep: true) }.frame(maxWidth: .infinity)
-                Button("Discard", role: .destructive) { model.resolveIdle(keep: false) }.frame(maxWidth: .infinity)
+            HStack(spacing: 8) {
+                Button("Keep time") { model.resolveIdle(keep: true) }
+                    .buttonStyle(FilledButtonStyle(background: Theme.text, foreground: Theme.bg, height: 40, fontSize: 14))
+                Button("Discard") { model.resolveIdle(keep: false) }
+                    .buttonStyle(GhostButtonStyle(foreground: Theme.danger, alignment: .center, bordered: true))
             }
         }
-        .padding(12)
-        .background(RoundedRectangle(cornerRadius: 10).fill(Color.yellow.opacity(0.2)))
+        .padding(14)
+        .background(Theme.amberBg, in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.amberBorder))
     }
 }
 
-struct StatBox: View {
+struct StatCell: View {
     let label: String
     let value: String
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(label).font(.caption).foregroundStyle(.secondary)
-            Text(value).font(.headline).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+        VStack(alignment: .leading, spacing: 4) {
+            Text(label).font(.system(size: 12)).foregroundStyle(Theme.textMuted).lineLimit(1)
+            Text(value).font(.system(size: 16, weight: .semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(10)
-        .background(RoundedRectangle(cornerRadius: 10).fill(.background.secondary))
+        .padding(.horizontal, 14)
+        .padding(.vertical, 14)
+        .accessibilityElement(children: .combine)
     }
 }
 
-struct SyncPill: View {
+struct SyncStatus: View {
     let online: Bool
     let queued: Int
+
+    private var color: Color { !online ? Theme.danger : queued > 0 ? Theme.amber : Theme.green }
+    private var label: String { online ? (queued > 0 ? "Syncing \(queued)" : "Synced") : "Offline" }
+
     var body: some View {
-        Text(online ? (queued > 0 ? "Syncing \(queued)" : "Synced") : "Offline · \(queued) queued")
-            .font(.caption2.weight(.medium))
-            .padding(.horizontal, 8).padding(.vertical, 3)
-            .background(Capsule().fill(online ? Color.green.opacity(0.18) : Color.red.opacity(0.18)))
-            .foregroundStyle(online ? Color.green : Color.red)
+        HStack(spacing: 6) {
+            Circle().fill(color).frame(width: 7, height: 7)
+            Text(label).font(.system(size: 12)).foregroundStyle(Theme.textMuted).lineLimit(1)
+        }
+        .fixedSize()
+        .help(online ? "" : "\(queued) update\(queued == 1 ? "" : "s") waiting to sync")
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Bottom bar: version + update state on the left, the screen's own actions on the right.
+struct Footer<Actions: View>: View {
+    @ViewBuilder let actions: Actions
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Rectangle().fill(Theme.border).frame(height: 1)
+            HStack(spacing: 12) {
+                VersionLine()
+                Spacer(minLength: 8)
+                actions
+            }
+            .padding(.horizontal, 20)
+            .frame(minHeight: 52)
+        }
+    }
+}
+
+struct VersionLine: View {
+    @EnvironmentObject var updater: Updater
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Text(updater.currentVersion == "dev" ? "Dev build" : "v\(updater.currentVersion)").foregroundStyle(Theme.textMuted)
+            switch updater.status {
+            case .checking: Text("· Checking…").foregroundStyle(Theme.textMuted)
+            case .upToDate: (Text("· ").foregroundStyle(Theme.textMuted) + Text("Up to date").foregroundStyle(Theme.green))
+            case .available: (Text("· ").foregroundStyle(Theme.textMuted) + Text("Update available").foregroundStyle(Theme.link))
+            case .installing: Text("· Installing…").foregroundStyle(Theme.textMuted)
+            default: EmptyView()
+            }
+        }
+        .font(.system(size: 12))
+        .lineLimit(1)
+        .help("Version \(updater.currentVersion) (build \(updater.currentBuild))")
+    }
+}
+
+/// Shown when a verified update can be installed (or while it installs / failed).
+struct UpdateBanner: View {
+    @EnvironmentObject var updater: Updater
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        switch updater.status {
+        case .available(let m):
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 8) {
+                    Image(systemName: "arrow.down.circle.fill").foregroundStyle(Theme.link)
+                    Text("WorkPulse \(m.version) is available").font(.system(size: 14, weight: .semibold))
+                }
+                if let notes = m.notes, !notes.isEmpty {
+                    Text(notes).font(.system(size: 12)).foregroundStyle(Theme.textMuted).fixedSize(horizontal: false, vertical: true)
+                }
+                if model.state.running {
+                    Text("The timer will stop and your time is saved before restarting.")
+                        .font(.system(size: 12)).foregroundStyle(Theme.textMuted).fixedSize(horizontal: false, vertical: true)
+                }
+                Button("Install & Restart") { Task { await updater.install() } }
+                    .buttonStyle(FilledButtonStyle(background: Theme.link, foreground: Theme.onLink, height: 36, fontSize: 13))
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.infoBg, in: RoundedRectangle(cornerRadius: 14))
+            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.infoBorder))
+        case .installing(let m):
+            HStack(spacing: 10) {
+                ProgressView().controlSize(.small)
+                Text("Installing WorkPulse \(m.version)…").font(.system(size: 13))
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.infoBg, in: RoundedRectangle(cornerRadius: 14))
+            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.infoBorder))
+        case .failed(let msg):
+            Text(msg)
+                .font(.system(size: 12))
+                .foregroundStyle(Theme.danger)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Theme.dangerBg, in: RoundedRectangle(cornerRadius: 12))
+                .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.dangerBorder))
+        default:
+            EmptyView()
+        }
     }
 }
 
@@ -240,62 +666,5 @@ extension Color {
             return
         }
         self = Color(red: Double((v >> 16) & 0xff) / 255, green: Double((v >> 8) & 0xff) / 255, blue: Double(v & 0xff) / 255)
-    }
-}
-
-/// Shown at the top when a verified update can be installed (or while it installs / failed).
-struct UpdateBanner: View {
-    @EnvironmentObject var updater: Updater
-    @EnvironmentObject var model: AppModel
-
-    var body: some View {
-        switch updater.status {
-        case .available(let m):
-            VStack(alignment: .leading, spacing: 6) {
-                Label("WorkPulse \(m.version) is available", systemImage: "arrow.down.circle.fill").font(.headline)
-                if let notes = m.notes, !notes.isEmpty {
-                    Text(notes).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                }
-                if model.state.running {
-                    Text("The timer will stop and your time is saved before restarting.").font(.caption2).foregroundStyle(.secondary)
-                }
-                Button("Install & Restart") { Task { await updater.install() } }
-                    .buttonStyle(.borderedProminent).controlSize(.small)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(10)
-            .background(RoundedRectangle(cornerRadius: 10).fill(Color.blue.opacity(0.15)))
-        case .installing(let m):
-            HStack(spacing: 8) {
-                ProgressView().controlSize(.small)
-                Text("Installing WorkPulse \(m.version)…").font(.callout)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(10)
-            .background(RoundedRectangle(cornerRadius: 10).fill(Color.blue.opacity(0.15)))
-        case .failed(let msg):
-            Text(msg).font(.caption).foregroundStyle(.red).frame(maxWidth: .infinity, alignment: .leading)
-        default:
-            EmptyView()
-        }
-    }
-}
-
-struct VersionLine: View {
-    @EnvironmentObject var updater: Updater
-
-    var body: some View {
-        HStack(spacing: 6) {
-            Text("Version \(updater.currentVersion) (\(updater.currentBuild))").font(.caption2).foregroundStyle(.secondary)
-            Spacer()
-            switch updater.status {
-            case .checking: ProgressView().controlSize(.mini)
-            case .upToDate: Text("Up to date").font(.caption2).foregroundStyle(.green)
-            default: EmptyView()
-            }
-            if updater.isSupported {
-                Button("Check for updates") { Task { await updater.check() } }.buttonStyle(.link).font(.caption2)
-            }
-        }
     }
 }

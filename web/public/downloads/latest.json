@@ -1,9 +1,9 @@
 {
-  "build" : 7,
-  "notes" : "One screenshot in every 10-minute slot of the timeline",
-  "publishedAt" : "2026-11-12T11:37:35.164Z",
-  "sha256" : "041dd884fdc17b47867a6c544a755f79b674455c8263ac095ec01ccca233ec32",
-  "signature" : "G8pI0S5lvWtqIriDCOZjkYX7ZsJeywy5zaMzP9N8XyddkBfLt4lfKaEb4P3cowzkCnKw2htgVazDOwH1fTrZAQ==",
-  "url" : "https://workpulse.amanahworks.com/downloads/WorkPulse-1.1.4.zip",
-  "version" : "1.1.4"
+  "build" : 8,
+  "notes" : "New look: refreshed dark tracker window with a clearer timer, project picker and status.",
+  "publishedAt" : "2026-11-13T11:47:42.803Z",
+  "sha256" : "237b327a2bdb46dfe350d320df38470b191412e178cfb8025af86ce2409dff25",
+  "signature" : "UgDoROKd6EPtzhPRDpObypss/12nEwdTQ3rkwGpdnNoahhaDap2u5ZzVV+CNGSKgTtQumEbEIL0cww7TADy1AQ==",
+  "url" : "https://workpulse.amanahworks.com/downloads/WorkPulse-1.1.5.zip",
+  "version" : "1.1.5"
 }

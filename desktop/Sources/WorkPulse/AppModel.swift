@@ -261,6 +261,11 @@ enum Format {
         String(format: "%d:%02d:%02d", s / 3600, (s % 3600) / 60, s % 60)
     }
 
+    /// The big timer in the window: always two-digit hours (00:23:14).
+    static func timer(_ s: Int) -> String {
+        String(format: "%02d:%02d:%02d", s / 3600, (s % 3600) / 60, s % 60)
+    }
+
     static func hm(_ s: Int) -> String {
         String(format: "%dh %02dm", s / 3600, (s % 3600) / 60)
     }

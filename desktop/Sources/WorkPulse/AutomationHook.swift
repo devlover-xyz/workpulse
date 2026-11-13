@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import WorkPulseCore
 
 /// Test-only automation channel, enabled by setting WP_E2E_DIR.
@@ -32,6 +33,7 @@ final class AutomationHook {
         var password: String?
         var server: String?
         var project: String?
+        var file: String?
     }
 
     private func poll() {
@@ -66,11 +68,25 @@ final class AutomationHook {
         case "logout": await model.logout()
         case "checkUpdate": await updater.check()
         case "installUpdate": await updater.install()
+        case "snapshot": if let file = c.file { snapshot(to: file) }
         case "quit":
             // Run outside this MainActor job, so applicationShouldTerminate can await the shutdown.
             DispatchQueue.main.async { NSApp.terminate(nil) }
         default: break
         }
+    }
+
+    /// Renders the window's UI to a PNG, so the suite can keep screenshots of what the user sees.
+    private func snapshot(to file: String) {
+        let view = NSHostingView(rootView: ContentView().environmentObject(model).environmentObject(updater))
+        view.frame = NSRect(origin: .zero, size: view.fittingSize)
+        let window = NSWindow(contentRect: view.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.appearance = NSAppearance(named: .darkAqua)
+        window.contentView = view
+        view.layoutSubtreeIfNeeded()
+        guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
+        view.cacheDisplay(in: view.bounds, to: rep)
+        try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: file))
     }
 
     private func writeState() {
