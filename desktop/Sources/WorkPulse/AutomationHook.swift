@@ -65,6 +65,7 @@ final class AutomationHook {
         case "keep": model.resolveIdle(keep: true)
         case "discard": model.resolveIdle(keep: false)
         case "sync": await model.syncNow()
+        case "syncNow": await model.manualSync()
         case "logout": await model.logout()
         case "checkUpdate": await updater.check()
         case "installUpdate": await updater.install()

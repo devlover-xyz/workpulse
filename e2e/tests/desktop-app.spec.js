@@ -42,7 +42,13 @@ test('native macOS app: sign in, track a project, handle idle, sync to the web d
     expect(s).toMatchObject({ running: true, currentProject: 'Website Redesign', activity: 100 });
     expect(s.menuBar).toMatch(/^0:00:0\d$/); // timer shown in the menu bar
 
-    // --- the manager sees the member online, live, in the web dashboard
+    // --- a project added on the web while the app is running shows up after "Sync now"
+    await call('POST', '/projects', { token: env.owner.token, body: { name: 'Brand New', color: '#2563eb' } });
+    expect(app.state().projects).not.toContain('Brand New');
+    s = await app.send('syncNow');
+    expect(s.projects).toEqual(['Brand New', 'General', 'Mobile App', 'Website Redesign']);
+    expect(s).toMatchObject({ running: true, currentProject: 'Website Redesign' });
+
     await uiLogin(page, env.owner.user.email);
     const row = page.getByRole('table', { name: 'Team members' }).getByRole('row', { name: /Budi Santoso/ });
     await expect(row).toContainText('Working on Website Redesign');

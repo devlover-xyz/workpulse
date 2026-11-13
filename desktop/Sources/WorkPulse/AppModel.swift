@@ -27,6 +27,7 @@ final class AppModel: ObservableObject {
     /// Why the app signed the user out on its own (deleted / deactivated account, expired session).
     @Published var signOutNotice: String?
     @Published var busy = false
+    @Published var syncing = false
     @Published var selectedProjectId = ""   // "" = no project
 
     private(set) var tracker: Tracker?
@@ -154,17 +155,33 @@ final class AppModel: ObservableObject {
             }
         }
         every(300) { [weak self] in
-            guard let self, let api = self.api, let tracker = self.tracker else { return }
-            Task {
-                await tracker.loadTotalsFromServer()
-                if let cfg = try? await api.config() {
-                    tracker.configure(settings: cfg.settings, projects: cfg.projects)
-                    self.config.projects = cfg.projects
-                    self.config.settings = cfg.settings
-                    self.saveConfig()
-                }
-            }
+            guard let self else { return }
+            Task { await self.refreshFromServer() }
         }
+    }
+
+    /// Pulls the project list, settings and totals again (every 5 minutes, and on "Sync now").
+    private func refreshFromServer() async {
+        guard let api, let tracker else { return }
+        await tracker.loadTotalsFromServer()
+        if let cfg = try? await api.config() {
+            tracker.configure(settings: cfg.settings, projects: cfg.projects)
+            config.projects = cfg.projects
+            config.settings = cfg.settings
+            config.org = cfg.org
+            org = cfg.org
+            saveConfig()
+        }
+        refresh()
+    }
+
+    /// "Sync now": push pending time, then fetch new projects / settings right away.
+    func manualSync() async {
+        guard tracker != nil, !syncing else { return }
+        syncing = true
+        defer { syncing = false }
+        await syncNow()
+        await refreshFromServer()
     }
 
     private func stopTimers() {

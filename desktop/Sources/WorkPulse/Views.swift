@@ -289,7 +289,11 @@ struct TrackerView: View {
         .overlay(alignment: .topTrailing) {
             if menuOpen { overflowMenu }
         }
-        .onAppear(perform: syncStart)
+        .onAppear {
+            syncStart()
+            // Opening the window is a good moment to pick up projects added on the web.
+            Task { await model.manualSync() }
+        }
         .onChange(of: model.state.running) { syncStart() }
         .onChange(of: model.state.entryId) { syncStart() }
     }
@@ -314,7 +318,12 @@ struct TrackerView: View {
                 Text(model.org?.name ?? "").font(.system(size: 12)).foregroundStyle(Theme.textMuted).lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            SyncStatus(online: model.state.online, queued: model.state.queued)
+            Button { Task { await model.manualSync() } } label: {
+                SyncStatus(online: model.state.online, queued: model.state.queued, syncing: model.syncing)
+            }
+            .buttonStyle(.plain)
+            .disabled(model.syncing)
+            .help("Sync now: send pending time and fetch new projects")
             Button { menuOpen.toggle() } label: {
                 Image(systemName: "ellipsis").font(.system(size: 15, weight: .bold))
             }
@@ -330,6 +339,12 @@ struct TrackerView: View {
             // Click anywhere else to close.
             Color.black.opacity(0.001).onTapGesture { menuOpen = false }
             VStack(spacing: 0) {
+                Button(model.syncing ? "Syncing…" : "Sync now") {
+                    menuOpen = false
+                    Task { await model.manualSync() }
+                }
+                .buttonStyle(GhostButtonStyle())
+                .disabled(model.syncing)
                 if updater.isSupported {
                     Button("Check for updates") {
                         menuOpen = false
@@ -543,9 +558,13 @@ struct StatCell: View {
 struct SyncStatus: View {
     let online: Bool
     let queued: Int
+    var syncing = false
 
-    private var color: Color { !online ? Theme.danger : queued > 0 ? Theme.amber : Theme.green }
-    private var label: String { online ? (queued > 0 ? "Syncing \(queued)" : "Synced") : "Offline" }
+    private var color: Color { !online ? Theme.danger : queued > 0 || syncing ? Theme.amber : Theme.green }
+    private var label: String {
+        if syncing { return "Syncing…" }
+        return online ? (queued > 0 ? "Syncing \(queued)" : "Synced") : "Offline"
+    }
 
     var body: some View {
         HStack(spacing: 6) {
@@ -553,7 +572,7 @@ struct SyncStatus: View {
             Text(label).font(.system(size: 12)).foregroundStyle(Theme.textMuted).lineLimit(1)
         }
         .fixedSize()
-        .help(online ? "" : "\(queued) update\(queued == 1 ? "" : "s") waiting to sync")
+        .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }
 }

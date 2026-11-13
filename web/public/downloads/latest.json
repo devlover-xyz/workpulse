@@ -1,9 +1,9 @@
 {
-  "build" : 8,
-  "notes" : "New look: refreshed dark tracker window with a clearer timer, project picker and status.",
-  "publishedAt" : "2026-11-13T11:47:42.803Z",
-  "sha256" : "237b327a2bdb46dfe350d320df38470b191412e178cfb8025af86ce2409dff25",
-  "signature" : "UgDoROKd6EPtzhPRDpObypss/12nEwdTQ3rkwGpdnNoahhaDap2u5ZzVV+CNGSKgTtQumEbEIL0cww7TADy1AQ==",
-  "url" : "https://workpulse.amanahworks.com/downloads/WorkPulse-1.1.5.zip",
-  "version" : "1.1.5"
+  "build" : 9,
+  "notes" : "Sync now: new projects from the web appear right away (from the menu, the sync status, or just by opening the window).",
+  "publishedAt" : "2026-11-13T11:57:17.634Z",
+  "sha256" : "8b9f1ec39cafb72553b2059e2248806b74e1fe05094aeaac33cab9f9845a2e59",
+  "signature" : "NZkkWja+0FHw/QqqH3C0f59rbxxKSLFyoVDnWeiSJIQt6JBx3r9qdAdNV1mlhevN1qeo2WORydzBeaNi3LjUDw==",
+  "url" : "https://workpulse.amanahworks.com/downloads/WorkPulse-1.1.6.zip",
+  "version" : "1.1.6"
 }
