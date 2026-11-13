@@ -1,9 +1,9 @@
 {
-  "build" : 9,
-  "notes" : "Sync now: new projects from the web appear right away (from the menu, the sync status, or just by opening the window).",
-  "publishedAt" : "2026-11-13T11:57:17.634Z",
-  "sha256" : "8b9f1ec39cafb72553b2059e2248806b74e1fe05094aeaac33cab9f9845a2e59",
-  "signature" : "NZkkWja+0FHw/QqqH3C0f59rbxxKSLFyoVDnWeiSJIQt6JBx3r9qdAdNV1mlhevN1qeo2WORydzBeaNi3LjUDw==",
-  "url" : "https://workpulse.amanahworks.com/downloads/WorkPulse-1.1.6.zip",
-  "version" : "1.1.6"
+  "build" : 10,
+  "notes" : "New idle prompt: a small Keep / Discard window when you come back, and a dialog in the tracker.",
+  "publishedAt" : "2026-11-13T12:27:34.588Z",
+  "sha256" : "b169970e246f19f1a31afbba4f7987e74e7227880b88dc24d5c15e01b6e6d6b8",
+  "signature" : "ti5Z3SyfS5izM0WQIi0pJN4UGIGynjgCzcTjwSUjJE27GXOX1fxqBcIKxe+CTfLFSEvBw2Zn/9OowSlsVO1MBQ==",
+  "url" : "https://workpulse.amanahworks.com/downloads/WorkPulse-1.1.7.zip",
+  "version" : "1.1.7"
 }

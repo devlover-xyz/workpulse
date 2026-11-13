@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 
 @main
@@ -20,12 +21,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let model = AppModel()
     let updater = Updater()
     private var window: NSWindow?
+    private var idleWindow: NSPanel?
+    private var idleWatch: AnyCancellable?
     private var automation: AutomationHook?
     private var terminating = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory) // menu bar app: no Dock icon
-        model.onIdle = { [weak self] in self?.showWindow() }
+        model.onIdle = { [weak self] in self?.showIdleWindow() }
+        // The idle window goes away as soon as the question is answered (here or in the popover).
+        idleWatch = model.$state.map { $0.idle != nil }.removeDuplicates().sink { [weak self] idle in
+            if !idle { self?.idleWindow?.orderOut(nil) }
+        }
         automation = AutomationHook(model: model, updater: updater)
         let headless = automation != nil
         updater.prepareForRestart = { [weak self] in await self?.model.shutdown() }
@@ -37,7 +44,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// A regular window with the same UI, used for sign-in and for the idle prompt.
+    /// A small floating card asking whether to keep the time the user was away.
+    func showIdleWindow() {
+        if automation != nil { return }
+        if idleWindow == nil {
+            let host = NSHostingView(rootView: IdleWindowView().environmentObject(model))
+            let p = KeyPanel(contentRect: NSRect(origin: .zero, size: host.fittingSize),
+                             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+            p.isOpaque = false
+            p.backgroundColor = .clear
+            p.hasShadow = true
+            p.level = .floating
+            p.isMovableByWindowBackground = true
+            p.isReleasedWhenClosed = false
+            p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+            p.appearance = NSAppearance(named: .darkAqua)
+            p.contentView = host
+            idleWindow = p
+        }
+        guard let p = idleWindow else { return }
+        if let size = p.contentView?.fittingSize { p.setContentSize(size) }
+        p.center()
+        p.makeKeyAndOrderFront(nil)
+    }
+
+    /// A regular window with the same UI, used for sign-in.
     func showWindow() {
         if automation != nil { return }
         if window == nil {
@@ -67,4 +98,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         return .terminateCancel
     }
+}
+
+/// Borderless panels refuse keyboard focus by default; this one takes it so Return = Keep works.
+final class KeyPanel: NSPanel {
+    override var canBecomeKey: Bool { true }
 }

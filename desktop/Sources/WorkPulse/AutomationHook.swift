@@ -34,6 +34,7 @@ final class AutomationHook {
         var server: String?
         var project: String?
         var file: String?
+        var view: String?
     }
 
     private func poll() {
@@ -69,7 +70,7 @@ final class AutomationHook {
         case "logout": await model.logout()
         case "checkUpdate": await updater.check()
         case "installUpdate": await updater.install()
-        case "snapshot": if let file = c.file { snapshot(to: file) }
+        case "snapshot": if let file = c.file { snapshot(to: file, idleWindow: c.view == "idle") }
         case "quit":
             // Run outside this MainActor job, so applicationShouldTerminate can await the shutdown.
             DispatchQueue.main.async { NSApp.terminate(nil) }
@@ -78,11 +79,14 @@ final class AutomationHook {
     }
 
     /// Renders the window's UI to a PNG, so the suite can keep screenshots of what the user sees.
-    private func snapshot(to file: String) {
-        let view = NSHostingView(rootView: ContentView().environmentObject(model).environmentObject(updater))
+    private func snapshot(to file: String, idleWindow: Bool) {
+        let root = idleWindow ? AnyView(IdleWindowView()) : AnyView(ContentView())
+        let view = NSHostingView(rootView: root.environmentObject(model).environmentObject(updater))
         view.frame = NSRect(origin: .zero, size: view.fittingSize)
         let window = NSWindow(contentRect: view.frame, styleMask: [.borderless], backing: .buffered, defer: false)
         window.appearance = NSAppearance(named: .darkAqua)
+        window.isOpaque = false
+        window.backgroundColor = .clear
         window.contentView = view
         view.layoutSubtreeIfNeeded()
         guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }

@@ -35,6 +35,8 @@ enum Theme {
     static let amber = Color(hex: "#FBBF24")
     static let amberBg = Color(hex: "#2B2618")
     static let amberBorder = Color(hex: "#5A4A1F")
+    static let amberTile = Color(hex: "#3D3220")
+    static let textSoft = Color(hex: "#B4B4BC")
 
     static let accent = Color(hex: "#8B7CFF")
     static let avatarBg = Color(hex: "#3B3470")
@@ -98,6 +100,8 @@ struct GhostButtonStyle: ButtonStyle {
     var height: CGFloat = 40
     var alignment: Alignment = .leading
     var bordered = false
+    var radius: CGFloat = 8
+    var weight: Font.Weight = .medium
 
     func makeBody(configuration: Configuration) -> some View {
         Styled(configuration: configuration, style: self)
@@ -110,14 +114,14 @@ struct GhostButtonStyle: ButtonStyle {
 
         var body: some View {
             configuration.label
-                .font(.system(size: 14, weight: .medium))
+                .font(.system(size: 14, weight: style.weight))
                 .foregroundStyle(style.foreground)
                 .padding(.horizontal, style.alignment == .center ? 0 : 12)
                 .frame(maxWidth: .infinity, alignment: style.alignment)
                 .frame(height: style.height)
-                .background(hovering || configuration.isPressed ? Theme.hover : .clear, in: RoundedRectangle(cornerRadius: 8))
+                .background(hovering || configuration.isPressed ? Theme.hover : .clear, in: RoundedRectangle(cornerRadius: style.radius))
                 .overlay {
-                    if style.bordered { RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.borderStrong) }
+                    if style.bordered { RoundedRectangle(cornerRadius: style.radius).strokeBorder(Color(hex: "#45454C")) }
                 }
                 .contentShape(Rectangle())
                 .onHover { hovering = $0 }
@@ -263,9 +267,6 @@ struct TrackerView: View {
             VStack(spacing: 14) {
                 UpdateBanner()
                 timerCard
-                if let idle = model.state.idle {
-                    IdlePrompt(idle: idle)
-                }
                 stats
                 privacy
                 if model.settings.screenshotsEnabled && !Sensors.hasScreenRecordingPermission {
@@ -288,6 +289,9 @@ struct TrackerView: View {
         }
         .overlay(alignment: .topTrailing) {
             if menuOpen { overflowMenu }
+        }
+        .overlay {
+            if let idle = model.state.idle { IdleOverlay(idle: idle) }
         }
         .onAppear {
             syncStart()
@@ -512,31 +516,99 @@ struct PulseDot: View {
     }
 }
 
+/// "Idle for 12 min — Keep / Discard": the question itself, shared by the popover dialog and the
+/// small idle window.
 struct IdlePrompt: View {
     @EnvironmentObject var model: AppModel
     let idle: IdleInfo
+    /// Name the project in the question (the idle window already shows it in its title bar).
+    var mentionProject = true
+
+    private var question: String {
+        let since = idle.since.formatted(date: .omitted, time: .shortened)
+        if mentionProject, let project = model.currentProjectName {
+            return "No activity since \(since). Keep this time on \(project)?"
+        }
+        return "No activity since \(since). Keep this time?"
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Image(systemName: "moon.zzz.fill").foregroundStyle(Theme.amber)
-                Text("You were away").font(.system(size: 14, weight: .semibold))
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: "clock")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(Theme.amber)
+                    .frame(width: 36, height: 36)
+                    .background(Theme.amberTile, in: RoundedRectangle(cornerRadius: 10))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Idle for \(idle.minutes) min").font(.system(size: 15, weight: .semibold))
+                    Text(question)
+                        .font(.system(size: 13))
+                        .lineSpacing(3)
+                        .foregroundStyle(Theme.textSoft)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            Text("No keyboard or mouse activity since \(idle.since.formatted(date: .omitted, time: .shortened)) (\(idle.minutes) min). Keep this time?")
-                .font(.system(size: 12))
-                .lineSpacing(2)
-                .foregroundStyle(Theme.text)
-                .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 8) {
-                Button("Keep time") { model.resolveIdle(keep: true) }
-                    .buttonStyle(FilledButtonStyle(background: Theme.text, foreground: Theme.bg, height: 40, fontSize: 14))
                 Button("Discard") { model.resolveIdle(keep: false) }
-                    .buttonStyle(GhostButtonStyle(foreground: Theme.danger, alignment: .center, bordered: true))
+                    .buttonStyle(GhostButtonStyle(height: 44, alignment: .center, bordered: true, radius: 10, weight: .semibold))
+                Button("Keep") { model.resolveIdle(keep: true) }
+                    .buttonStyle(FilledButtonStyle(background: Theme.text, foreground: Theme.bg, height: 44, fontSize: 14))
+                    .keyboardShortcut(.defaultAction)
             }
         }
-        .padding(14)
-        .background(Theme.amberBg, in: RoundedRectangle(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.amberBorder))
+    }
+}
+
+/// The idle question as a dialog over the dimmed tracker (menu bar popover).
+struct IdleOverlay: View {
+    let idle: IdleInfo
+
+    var body: some View {
+        ZStack {
+            Color(hex: "#0A0A0C").opacity(0.62)
+            IdlePrompt(idle: idle)
+                .padding(18)
+                .frame(maxWidth: 300)
+                .background(Theme.surfaceRaised, in: RoundedRectangle(cornerRadius: 16))
+                .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Theme.borderStrong))
+                .shadow(color: .black.opacity(0.5), radius: 20, y: 16)
+                .padding(20)
+        }
+        .accessibilityAddTraits(.isModal)
+    }
+}
+
+/// The small floating window that appears when the user comes back from being away.
+struct IdleWindowView: View {
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                Image(systemName: "record.circle").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.accent)
+                Text("WorkPulse").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.textSoft)
+                Spacer(minLength: 8)
+                Text([model.currentProjectName, Format.timer(model.state.elapsedSeconds)].compactMap { $0 }.joined(separator: " · "))
+                    .font(.system(size: 12))
+                    .monospacedDigit()
+                    .foregroundStyle(Theme.textMuted)
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, 14)
+            .frame(height: 36)
+            Rectangle().fill(Color(hex: "#2F2F35")).frame(height: 1)
+            if let idle = model.state.idle {
+                IdlePrompt(idle: idle, mentionProject: false).padding(16)
+            }
+        }
+        .frame(width: Theme.width)
+        .foregroundStyle(Theme.text)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.borderStrong))
+        .environment(\.colorScheme, .dark)
     }
 }
 
