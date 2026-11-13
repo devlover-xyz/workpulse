@@ -1,11 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useSession } from '../App.jsx';
 import { api } from '../lib/api.js';
 import { localDateStr } from '../lib/time.js';
 import { ErrorBox, Modal, useMembers } from './ui.jsx';
 
 /** Adds a manual time entry. Used from Timesheets and Timeline. */
-export default function ManualTimeModal({ projects, defaultUser, defaultDate, onClose, onSaved }) {
+export default function ManualTimeModal({ projects, defaultUser, defaultDate, defaultCard, onClose, onSaved }) {
   const { user, isManager, org } = useSession();
   const members = useMembers();
   const [form, setForm] = useState({
@@ -14,11 +14,23 @@ export default function ManualTimeModal({ projects, defaultUser, defaultDate, on
     start: '09:00',
     end: '10:00',
     project_id: projects[0]?.id || '',
+    card_id: defaultCard?.id || '',
     note: '',
   });
+  const [cards, setCards] = useState([]);
   const [error, setError] = useState(null);
   const [saving, setSaving] = useState(false);
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
+
+  // Cards of the chosen project's board, so the time can be logged against a task.
+  useEffect(() => {
+    if (defaultCard) return undefined;
+    let cancelled = false;
+    setCards([]);
+    setForm((f) => ({ ...f, card_id: '' }));
+    if (form.project_id) api(`/cards?project_id=${form.project_id}`).then((rows) => !cancelled && setCards(rows)).catch(() => {});
+    return () => { cancelled = true; };
+  }, [form.project_id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function submit(e) {
     e.preventDefault();
@@ -30,6 +42,7 @@ export default function ManualTimeModal({ projects, defaultUser, defaultDate, on
         body: {
           user_id: form.user_id || user.id,
           project_id: form.project_id || null,
+          card_id: form.card_id || null,
           start_at: new Date(`${form.date}T${form.start}`).toISOString(),
           end_at: new Date(`${form.date}T${form.end}`).toISOString(),
           note: form.note,
@@ -47,7 +60,7 @@ export default function ManualTimeModal({ projects, defaultUser, defaultDate, on
     <Modal title="Add manual time" onClose={onClose}>
       <form className="form" onSubmit={submit}>
         <ErrorBox error={error} />
-        {isManager && (
+        {isManager && !defaultCard && (
           <label>Member
             <select value={form.user_id} onChange={set('user_id')}>
               {members.filter((m) => m.active).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
@@ -60,11 +73,21 @@ export default function ManualTimeModal({ projects, defaultUser, defaultDate, on
           <label>End<input type="time" required value={form.end} onChange={set('end')} /></label>
         </div>
         <label>Project
-          <select value={form.project_id} onChange={set('project_id')}>
-            <option value="">No project</option>
+          <select value={form.project_id} onChange={set('project_id')} disabled={!!defaultCard}>
+            {!defaultCard && <option value="">No project</option>}
             {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
         </label>
+        {defaultCard ? (
+          <label>Card<input value={defaultCard.title} disabled readOnly /></label>
+        ) : cards.length > 0 && (
+          <label>Card (optional)
+            <select value={form.card_id} onChange={set('card_id')}>
+              <option value="">No card</option>
+              {cards.map((k) => <option key={k.id} value={k.id}>{k.title} · {k.list_name}</option>)}
+            </select>
+          </label>
+        )}
         <label>Reason / note<textarea required rows={2} value={form.note} onChange={set('note')} placeholder="e.g. Client meeting offline" /></label>
         <p className="muted small">
           {needsApproval

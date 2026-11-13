@@ -7,6 +7,8 @@ import Register from './pages/Register.jsx';
 import Dashboard from './pages/Dashboard.jsx';
 import Timeline from './pages/Timeline.jsx';
 import Timesheets from './pages/Timesheets.jsx';
+import Boards from './pages/Boards.jsx';
+import Board from './pages/Board.jsx';
 import Reports from './pages/Reports.jsx';
 import Apps from './pages/Apps.jsx';
 import Team from './pages/Team.jsx';
@@ -64,6 +66,8 @@ export default function App() {
             <Route path="/" element={<Dashboard />} />
             <Route path="/timeline" element={<Timeline />} />
             <Route path="/timesheets" element={<Timesheets />} />
+            <Route path="/boards" element={<Boards />} />
+            <Route path="/boards/:projectId" element={<Board />} />
             <Route path="/reports" element={<Reports />} />
             <Route path="/apps" element={<Apps />} />
             {isManager && <Route path="/team" element={<Team />} />}

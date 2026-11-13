@@ -239,6 +239,167 @@ test('members and managers can delete a range from the timeline: entries are spl
   assert.equal(tl2.data.entries.length, 1);
 });
 
+test('boards: lists, cards, labels, members, checklists, comments, activity and card time', async () => {
+  const P = projectB.id;
+  // The first visit creates the three default lists and the colour labels; members can open boards too.
+  let board = (await call('GET', `/boards/${P}`, { token: member.token })).data;
+  assert.deepEqual(board.lists.map((l) => l.name), ['To do', 'In progress', 'Done']);
+  assert.equal(board.labels.length, 6);
+  assert.equal(board.cards.length, 0);
+  assert.ok(board.members.some((m) => m.id === member2.user.id), 'members see the roster to assign cards');
+  assert.equal(Object.keys(board.members[0]).sort().join(), 'id,name', 'only names are exposed');
+  assert.equal((await call('GET', `/boards/${P}`, { token: owner.token })).data.lists.length, 3, 'defaults are created once');
+  const [todo, doing, done] = board.lists;
+
+  // Lists
+  const review = await call('POST', `/boards/${P}/lists`, { token: member.token, body: { name: 'Review' } });
+  assert.equal(review.status, 201);
+  assert.ok(review.data.pos > done.pos);
+  assert.equal((await call('POST', `/boards/${P}/lists`, { token: member.token, body: { name: '' } })).status, 400);
+  assert.equal((await call('PATCH', `/lists/${review.data.id}`, { token: member.token, body: { name: 'QA', pos: (todo.pos + doing.pos) / 2 } })).data.name, 'QA');
+  board = (await call('GET', `/boards/${P}`, { token: member.token })).data;
+  assert.deepEqual(board.lists.map((l) => l.name), ['To do', 'QA', 'In progress', 'Done']);
+
+  // Cards
+  assert.equal((await call('POST', `/lists/${todo.id}/cards`, { token: member.token, body: {} })).status, 400);
+  const a = (await call('POST', `/lists/${todo.id}/cards`, { token: member.token, body: { title: 'Design login page' } })).data;
+  const b = (await call('POST', `/lists/${todo.id}/cards`, { token: owner.token, body: { title: 'Write API docs' } })).data;
+  assert.ok(b.pos > a.pos);
+  assert.equal(a.list_name, 'To do');
+  assert.equal(a.activity[0].type, 'created');
+
+  // Details: description, due date, labels, members
+  const due = '2026-11-20T10:00:00.000Z';
+  let card = (await call('PATCH', `/cards/${a.id}`, {
+    token: member.token,
+    body: { description: 'Use the new brand colours', due_at: due, label_ids: [board.labels[0].id, board.labels[1].id], member_ids: [member.user.id, member2.user.id] },
+  })).data;
+  assert.equal(card.description, 'Use the new brand colours');
+  assert.equal(card.due_at, due);
+  assert.equal(card.label_ids.length, 2);
+  assert.deepEqual([...card.member_ids].sort(), [member.user.id, member2.user.id].sort());
+  card = (await call('PATCH', `/cards/${a.id}`, { token: member.token, body: { label_ids: [board.labels[0].id], member_ids: [member.user.id], due_done: true } })).data;
+  assert.deepEqual(card.label_ids, [board.labels[0].id]);
+  assert.deepEqual(card.member_ids, [member.user.id]);
+  assert.equal(card.due_done, true);
+  assert.ok(card.activity.some((x) => x.type === 'member_removed' && x.data.name === member2.user.name));
+  assert.equal((await call('PATCH', `/cards/${a.id}`, { token: member.token, body: { label_ids: ['nope'] } })).status, 400);
+  assert.equal((await call('PATCH', `/cards/${a.id}`, { token: member.token, body: { member_ids: ['nope'] } })).status, 400);
+  assert.equal((await call('PATCH', `/cards/${a.id}`, { token: member.token, body: { due_at: 'soon' } })).status, 400);
+
+  // Labels can be renamed, added and removed
+  const lbl = await call('POST', `/boards/${P}/labels`, { token: member.token, body: { name: 'Urgent', color: '#dc2626' } });
+  assert.equal(lbl.status, 201);
+  assert.equal((await call('POST', `/boards/${P}/labels`, { token: member.token, body: { name: 'x', color: 'red' } })).status, 400);
+  assert.equal((await call('PATCH', `/labels/${board.labels[0].id}`, { token: member.token, body: { name: 'Design' } })).data.name, 'Design');
+  await call('PATCH', `/cards/${a.id}`, { token: member.token, body: { label_ids: [board.labels[0].id, lbl.data.id] } });
+  assert.equal((await call('DELETE', `/labels/${lbl.data.id}`, { token: member.token })).status, 204);
+  assert.deepEqual((await call('GET', `/cards/${a.id}`, { token: member.token })).data.label_ids, [board.labels[0].id]);
+
+  // Moving a card between lists is logged
+  card = (await call('PATCH', `/cards/${a.id}`, { token: member.token, body: { list_id: doing.id } })).data;
+  assert.equal(card.list_name, 'In progress');
+  assert.deepEqual(card.activity[0].data, { from: 'To do', to: 'In progress' });
+  await call('PATCH', `/cards/${b.id}`, { token: owner.token, body: { list_id: doing.id, pos: card.pos / 2 } });
+  board = (await call('GET', `/boards/${P}`, { token: member.token })).data;
+  assert.deepEqual(board.cards.filter((k) => k.list_id === doing.id).map((k) => k.title), ['Write API docs', 'Design login page']);
+
+  // Checklists
+  card = (await call('POST', `/cards/${a.id}/checklists`, { token: member.token, body: { name: 'Steps' } })).data;
+  const cl = card.checklists[0];
+  await call('POST', `/checklists/${cl.id}/items`, { token: member.token, body: { title: 'Wireframe' } });
+  card = (await call('POST', `/checklists/${cl.id}/items`, { token: member.token, body: { title: 'Review with client' } })).data;
+  assert.deepEqual(card.checklists[0].items.map((i) => i.title), ['Wireframe', 'Review with client']);
+  card = (await call('PATCH', `/checklist-items/${card.checklists[0].items[0].id}`, { token: member2.token, body: { done: true } })).data;
+  assert.equal(card.checklists[0].items[0].done, true);
+  assert.equal(card.activity[0].type, 'item_done');
+  card = (await call('DELETE', `/checklist-items/${card.checklists[0].items[1].id}`, { token: member.token })).data;
+  assert.equal(card.checklists[0].items.length, 1);
+
+  // Comments: only the author edits; author or a manager deletes
+  card = (await call('POST', `/cards/${a.id}/comments`, { token: member.token, body: { body: 'First draft is up' } })).data;
+  const comment = card.comments[0];
+  assert.equal(comment.user_name, member.user.name);
+  assert.equal((await call('PATCH', `/comments/${comment.id}`, { token: member2.token, body: { body: 'hijack' } })).status, 403);
+  assert.equal((await call('DELETE', `/comments/${comment.id}`, { token: member2.token })).status, 403);
+  assert.equal((await call('PATCH', `/comments/${comment.id}`, { token: member.token, body: { body: 'First draft is up (v2)' } })).data.comments[0].body, 'First draft is up (v2)');
+  await call('POST', `/cards/${a.id}/comments`, { token: member2.token, body: { body: 'Looks good' } });
+
+  // The board summarises each card
+  board = (await call('GET', `/boards/${P}`, { token: member.token })).data;
+  const summary = board.cards.find((k) => k.id === a.id);
+  assert.equal(summary.comments, 2);
+  assert.equal(summary.check_total, 1);
+  assert.equal(summary.check_done, 1);
+  assert.equal(summary.has_description, true);
+  assert.equal(summary.description, undefined);
+
+  // Manual time can be logged against a card; the entry takes the card's project
+  const day = Date.parse('2026-11-03T00:00:00.000Z');
+  const entry = await call('POST', '/entries', { token: member.token, body: { card_id: a.id, project_id: projectA.id, start_at: iso(day + 2 * H), end_at: iso(day + 3.5 * H), note: 'Login page design' } });
+  assert.equal(entry.status, 201);
+  assert.equal(entry.data.project_id, P);
+  assert.equal(entry.data.card_title, 'Design login page');
+  assert.equal((await call('POST', '/entries', { token: member.token, body: { card_id: 'nope', start_at: iso(day + 5 * H), end_at: iso(day + 6 * H), note: 'x' } })).status, 400);
+  card = (await call('GET', `/cards/${a.id}`, { token: member.token })).data;
+  assert.equal(card.time.seconds, 5400);
+  assert.equal(card.time.entries.length, 1);
+  assert.equal((await call('GET', `/boards/${P}`, { token: member.token })).data.cards.find((k) => k.id === a.id).tracked_seconds, 5400);
+  assert.equal((await call('GET', `/timeline?from=${iso(day)}&to=${iso(day + 24 * H)}`, { token: member.token })).data.entries[0].card_title, 'Design login page');
+  assert.deepEqual((await call('GET', `/cards?project_id=${P}`, { token: member.token })).data.map((k) => k.title), ['Write API docs', 'Design login page']);
+  // Moving the entry to another project unlinks the card
+  const moved = await call('PATCH', `/entries/${entry.data.id}`, { token: owner.token, body: { project_id: projectA.id } });
+  assert.equal(moved.data.card_title, null);
+  await call('PATCH', `/entries/${entry.data.id}`, { token: owner.token, body: { card_id: a.id } });
+
+  // Board index counts open, overdue and "mine"
+  await call('PATCH', `/cards/${b.id}`, { token: owner.token, body: { due_at: '2020-01-01T00:00:00.000Z' } });
+  const index = (await call('GET', '/boards', { token: member.token })).data.find((p) => p.id === P);
+  assert.equal(index.cards, 2);
+  assert.equal(index.overdue, 1);
+  assert.equal(index.mine, 1);
+
+  // Archive and restore
+  await call('PATCH', `/cards/${b.id}`, { token: member.token, body: { archived: true } });
+  await call('PATCH', `/lists/${doing.id}`, { token: member.token, body: { archived: true } });
+  board = (await call('GET', `/boards/${P}`, { token: member.token })).data;
+  assert.deepEqual(board.lists.map((l) => l.name), ['To do', 'QA', 'Done']);
+  assert.equal(board.cards.length, 0, 'cards of an archived list are hidden with it');
+  const archive = (await call('GET', `/boards/${P}/archive`, { token: member.token })).data;
+  assert.deepEqual(archive.cards.map((k) => k.title), ['Write API docs']);
+  assert.deepEqual(archive.lists.map((l) => [l.name, l.cards]), [['In progress', 1]]);
+  assert.equal((await call('PATCH', `/cards/${b.id}`, { token: member.token, body: { archived: false } })).status, 409);
+  assert.equal((await call('POST', `/lists/${doing.id}/cards`, { token: member.token, body: { title: 'x' } })).status, 409);
+  await call('PATCH', `/lists/${doing.id}`, { token: member.token, body: { archived: false } });
+  assert.equal((await call('PATCH', `/cards/${b.id}`, { token: member.token, body: { archived: false } })).status, 200);
+  assert.equal((await call('GET', `/boards/${P}`, { token: member.token })).data.cards.length, 2);
+
+  // Deleting: managers or the creator. The logged time stays, unlinked.
+  assert.equal((await call('DELETE', `/cards/${b.id}`, { token: member.token })).status, 403, 'created by the owner');
+  assert.equal((await call('DELETE', `/cards/${a.id}`, { token: member.token })).status, 204, 'own card');
+  assert.equal((await call('GET', `/cards/${a.id}`, { token: member.token })).status, 404);
+  const kept = (await call('GET', `/entries?from=${iso(day)}&to=${iso(day + 24 * H)}`, { token: member.token })).data[0];
+  assert.equal(kept.id, entry.data.id);
+  assert.equal(kept.card_id, null);
+  await call('DELETE', `/entries/${entry.data.id}`, { token: owner.token });
+
+  // Other organizations cannot see or touch any of it
+  const other = (await call('POST', '/auth/register', { body: { orgName: 'Other Co', name: 'Otto', email: 'otto@other.test', password: 'password123' } })).data;
+  assert.equal((await call('GET', `/boards/${P}`, { token: other.token })).status, 404);
+  assert.equal((await call('GET', `/cards/${b.id}`, { token: other.token })).status, 404);
+  assert.equal((await call('PATCH', `/cards/${b.id}`, { token: other.token, body: { title: 'x' } })).status, 404);
+  assert.equal((await call('POST', `/lists/${todo.id}/cards`, { token: other.token, body: { title: 'x' } })).status, 404);
+  assert.equal((await call('PATCH', `/labels/${board.labels[0].id}`, { token: other.token, body: { name: 'x' } })).status, 404);
+  assert.equal((await call('GET', `/cards?project_id=${P}`, { token: other.token })).status, 404);
+  // Deleting an organization removes its boards
+  const otherProject = (await call('GET', '/projects', { token: other.token })).data[0];
+  const otherBoard = (await call('GET', `/boards/${otherProject.id}`, { token: other.token })).data;
+  const otherCard = (await call('POST', `/lists/${otherBoard.lists[0].id}/cards`, { token: other.token, body: { title: 'Temp' } })).data;
+  await call('POST', `/cards/${otherCard.id}/comments`, { token: other.token, body: { body: 'bye' } });
+  assert.equal((await call('DELETE', '/org', { token: other.token, body: { confirm_name: 'Other Co', password: 'password123' } })).status, 204);
+  assert.equal((await call('GET', '/boards', { token: owner.token })).status, 200);
+});
+
 test('manual time is auto-approved by default', async () => {
   const day = Date.parse('2026-11-12T00:00:00.000Z');
   const cfg = await call('GET', '/me', { token: member.token });

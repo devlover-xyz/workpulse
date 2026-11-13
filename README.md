@@ -8,8 +8,9 @@ Aplikasi pelacak waktu & produktivitas karyawan (terinspirasi Traqq): tracker de
 |---|---|
 | **Desktop tracker** (native Swift, menu bar macOS 14+) | Start/stop timer per proyek, ganti proyek, tingkat aktivitas (input keyboard/mouse per detik, isi ketikan tidak pernah direkam), deteksi idle + dialog *Keep / Discard*, total jam hari ini & bulan ini, deteksi laptop sleep, screenshot acak per interval (bisa diburamkan), pelacakan aplikasi & domain website, mode offline dengan antrean persisten + sinkronisasi otomatis, pemulihan setelah crash, timer langsung di menu bar |
 | **Dashboard** | Siapa yang sedang online & mengerjakan proyek apa, jam hari ini/minggu ini, rata-rata aktivitas, penghasilan, peringatan melebihi batas jam mingguan, screenshot terbaru |
-| **Timeline** | Bar 24 jam, slot 10 menit berisi % aktivitas + screenshot (bisa dihapus), daftar entri, aplikasi & website |
-| **Timesheet** | Tampilan mingguan, input waktu manual (wajib catatan, tidak boleh tumpang tindih), persetujuan/penolakan oleh manager |
+| **Timeline** | Bar 24 jam, slot 10 menit berisi % aktivitas + screenshot (bisa dihapus), daftar entri, tambah waktu manual, aplikasi & website |
+| **Timesheet** | Tampilan mingguan, input waktu manual (wajib catatan, tidak boleh tumpang tindih; default langsung disetujui, bisa diubah jadi perlu persetujuan manager di Pengaturan) |
+| **Boards** | Satu board kanban per proyek: list & kartu dengan drag & drop, deskripsi, label warna, anggota, due date, checklist, komentar, log aktivitas, arsip, pencarian/filter, tampilan kalender; waktu manual bisa dicatat ke kartu sehingga terlihat jam per tugas |
 | **Laporan** | Rentang tanggal & preset, filter anggota/proyek, total/tracked/manual/aktivitas/idle/penghasilan, grafik per hari & per proyek, ekspor CSV |
 | **Tim & proyek** | Peran owner/manager/member, tarif per jam, batas jam mingguan, nonaktifkan akun, proyek dengan warna/klien/arsip |
 | **Pengaturan** | Interval screenshot, level blur (Off / Ringan / Sedang / Kuat, dengan preview), timeout idle, tracking aplikasi/URL, persetujuan waktu manual, mata uang |

@@ -60,6 +60,10 @@ export function orgRoutes() {
       [`DELETE FROM app_usage WHERE ${ofOrgUsers}`, [org.id]],
       [`DELETE FROM activity WHERE ${ofOrgUsers}`, [org.id]],
       ['DELETE FROM time_entries WHERE org_id = ?', [org.id]],
+      ...['card_labels', 'card_members', 'card_checklist_items', 'card_checklists', 'card_comments'].map((t) => [
+        `DELETE FROM ${t} WHERE card_id IN (SELECT id FROM cards WHERE org_id = ?)`, [org.id],
+      ]),
+      ...['card_activity', 'cards', 'board_labels', 'board_lists'].map((t) => [`DELETE FROM ${t} WHERE org_id = ?`, [org.id]]),
       ['DELETE FROM projects WHERE org_id = ?', [org.id]],
       ['DELETE FROM users WHERE org_id = ?', [org.id]],
       ['DELETE FROM orgs WHERE id = ?', [org.id]],

@@ -5,6 +5,7 @@ const NAV = [
   { to: '/', label: 'Dashboard', icon: '▦', end: true },
   { to: '/timeline', label: 'Timeline', icon: '◷' },
   { to: '/timesheets', label: 'Timesheets', icon: '☰' },
+  { to: '/boards', label: 'Boards', icon: '▥' },
   { to: '/reports', label: 'Reports', icon: '▤' },
   { to: '/apps', label: 'Apps & Websites', icon: '◫' },
   { to: '/team', label: 'Team', icon: '◍', manager: true },

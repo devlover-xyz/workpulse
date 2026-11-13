@@ -95,7 +95,10 @@ export default function Timesheets() {
                   {list.map((e) => (
                     <tr key={e.id}>
                       <td className="nowrap">{fmtTime(e.start_at)} – {fmtTime(e.end_at)}</td>
-                      <td><span className="dot" style={{ background: e.project_color || '#94a3b8' }} />{e.project_name || 'No project'}</td>
+                      <td>
+                        <span className="dot" style={{ background: e.project_color || '#94a3b8' }} />{e.project_name || 'No project'}
+                        {e.card_title && <span className="muted small"> · ▥ {e.card_title}</span>}
+                      </td>
                       <td className="muted">{e.note}</td>
                       <td>{fmtDuration(e.duration_seconds)}</td>
                       <td><Activity pct={e.activity_pct} /></td>

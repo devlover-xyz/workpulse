@@ -18,7 +18,11 @@ if (!fs.existsSync(source)) {
 }
 
 // Parents before children so foreign keys hold.
-const TABLES = ['orgs', 'users', 'projects', 'time_entries', 'activity', 'app_usage', 'screenshots'];
+const TABLES = [
+  'orgs', 'users', 'projects', 'time_entries', 'activity', 'app_usage', 'screenshots',
+  'board_lists', 'cards', 'board_labels', 'card_labels', 'card_members', 'card_checklists',
+  'card_checklist_items', 'card_comments', 'card_activity',
+];
 const CHUNK = 500;
 
 const sqlite = new DatabaseSync(source);
@@ -30,7 +34,9 @@ try {
   const stmts = [];
   const counts = {};
   for (const table of TABLES) {
-    const rows = sqlite.prepare(`SELECT * FROM ${table}`).all();
+    // Databases from before a migration simply do not have its tables yet.
+    const exists = sqlite.prepare("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = ?").get(table);
+    const rows = exists ? sqlite.prepare(`SELECT * FROM ${table}`).all() : [];
     counts[table] = rows.length;
     if (!rows.length) continue;
     const cols = Object.keys(rows[0]);
@@ -45,7 +51,7 @@ try {
   for (const table of TABLES) {
     const { n } = await mysql.get(`SELECT COUNT(*) AS n FROM ${table}`);
     if (n !== counts[table]) throw new Error(`${table}: copied ${n} of ${counts[table]} rows`);
-    console.log(`${table.padEnd(13)} ${n}`);
+    console.log(`${table.padEnd(21)} ${n}`);
   }
   console.log('Import complete.');
 } catch (err) {

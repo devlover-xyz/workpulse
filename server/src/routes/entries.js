@@ -4,12 +4,13 @@ import {
 } from '../util.js';
 
 const ENTRY_SELECT = `
-  SELECT e.*, u.name AS user_name, p.name AS project_name, p.color AS project_color,
+  SELECT e.*, u.name AS user_name, p.name AS project_name, p.color AS project_color, k.title AS card_title,
     (SELECT SUM(active_seconds) FROM activity a WHERE a.entry_id = e.id) AS active_seconds,
     (SELECT SUM(total_seconds) FROM activity a WHERE a.entry_id = e.id) AS sampled_seconds
   FROM time_entries e
   JOIN users u ON u.id = e.user_id
-  LEFT JOIN projects p ON p.id = e.project_id`;
+  LEFT JOIN projects p ON p.id = e.project_id
+  LEFT JOIN cards k ON k.id = e.card_id`;
 
 function decorate(e) {
   const pct = e.sampled_seconds ? Math.round((100 * e.active_seconds) / e.sampled_seconds) : null;
@@ -35,6 +36,14 @@ export function entryRoutes() {
     const p = await c.get('db').get('SELECT id FROM projects WHERE id = ? AND org_id = ?', projectId, c.get('user').org_id);
     if (!p) throw new HttpError(400, 'Unknown project');
     return p.id;
+  }
+
+  /** A card to log time against; the entry then belongs to the card's project. */
+  async function cardFor(c, cardId) {
+    if (cardId === undefined || cardId === null || cardId === '') return null;
+    const k = await c.get('db').get('SELECT id, project_id FROM cards WHERE id = ? AND org_id = ?', cardId, c.get('user').org_id);
+    if (!k) throw new HttpError(400, 'Unknown card');
+    return k;
   }
 
   async function assertNoOverlap(c, userId, start, end, exceptId = '') {
@@ -85,7 +94,8 @@ export function entryRoutes() {
       if (!t) throw new HttpError(400, 'Unknown member');
       userId = t.id;
     }
-    const projectId = await projectFor(c, b.project_id);
+    const card = await cardFor(c, b.card_id);
+    const projectId = card ? card.project_id : await projectFor(c, b.project_id);
     const note = typeof b.note === 'string' ? b.note.trim().slice(0, 500) : null;
     if (!note) throw new HttpError(400, 'Please add a note explaining the manual time');
     await assertNoOverlap(c, userId, start, end);
@@ -93,9 +103,9 @@ export function entryRoutes() {
     const id = uid();
     const now = nowIso();
     await db.run(
-      `INSERT INTO time_entries (id, org_id, user_id, project_id, start_at, end_at, source, status, note, reviewed_by, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, 'manual', ?, ?, ?, ?, ?)`,
-      id, me.org_id, userId, projectId, start, end, needsApproval ? 'pending' : 'approved', note, needsApproval ? null : me.id, now, now
+      `INSERT INTO time_entries (id, org_id, user_id, project_id, card_id, start_at, end_at, source, status, note, reviewed_by, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'manual', ?, ?, ?, ?, ?)`,
+      id, me.org_id, userId, projectId, card ? card.id : null, start, end, needsApproval ? 'pending' : 'approved', note, needsApproval ? null : me.id, now, now
     );
     return c.json(decorate(await getEntry(c, id)), 201);
   });
@@ -124,11 +134,19 @@ export function entryRoutes() {
       sets.push('start_at = ?', 'end_at = ?');
       params.push(start, end);
     }
+    // A card pins the entry to its project; changing only the project unlinks a card of another one.
     let projectId;
+    if (b.card_id !== undefined) {
+      const card = await cardFor(c, b.card_id);
+      sets.push('card_id = ?');
+      params.push(card ? card.id : null);
+      if (card) b.project_id = card.project_id;
+    }
     if (b.project_id !== undefined) {
       projectId = await projectFor(c, b.project_id);
       sets.push('project_id = ?');
       params.push(projectId);
+      if (b.card_id === undefined && projectId !== e.project_id) sets.push('card_id = NULL');
     }
     if (b.note !== undefined) { sets.push('note = ?'); params.push(typeof b.note === 'string' ? b.note.trim().slice(0, 500) : null); }
     if (!sets.length) throw new HttpError(400, 'Nothing to update');
@@ -211,9 +229,9 @@ export function entryRoutes() {
       if (keepHead && keepTail) {
         const tailId = uid();
         stmts.push(
-          [`INSERT INTO time_entries (id, org_id, user_id, project_id, start_at, end_at, source, status, note, reviewed_by, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-            [tailId, e.org_id, e.user_id, e.project_id, to, e.end_at, e.source, e.status, e.note, e.reviewed_by, e.created_at, now]],
+          [`INSERT INTO time_entries (id, org_id, user_id, project_id, card_id, start_at, end_at, source, status, note, reviewed_by, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [tailId, e.org_id, e.user_id, e.project_id, e.card_id, to, e.end_at, e.source, e.status, e.note, e.reviewed_by, e.created_at, now]],
           ['UPDATE time_entries SET end_at = ?, updated_at = ? WHERE id = ?', [from, now, e.id]],
           ['UPDATE activity SET entry_id = ? WHERE entry_id = ? AND minute_at >= ?', [tailId, e.id, to]],
           ['UPDATE screenshots SET entry_id = ? WHERE entry_id = ? AND taken_at >= ?', [tailId, e.id, to]],

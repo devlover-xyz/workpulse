@@ -8,6 +8,7 @@ import { orgRoutes } from './routes/org.js';
 import { trackerRoutes } from './routes/tracker.js';
 import { entryRoutes } from './routes/entries.js';
 import { reportRoutes } from './routes/reports.js';
+import { boardRoutes } from './routes/boards.js';
 
 export function createApp(resolve) {
   const app = new Hono().basePath('/api');
@@ -42,6 +43,7 @@ export function createApp(resolve) {
   app.route('/', trackerRoutes());
   app.route('/', entryRoutes());
   app.route('/', reportRoutes());
+  app.route('/', boardRoutes());
 
   app.notFound((c) => c.json({ error: 'Not found' }, 404));
   app.onError((err, c) => {

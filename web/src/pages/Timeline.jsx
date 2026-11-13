@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useSession } from '../App.jsx';
 import { api, qs, screenshotUrl } from '../lib/api.js';
 import { addDays, localDateStr, parseLocalDate, range, fmtDuration, fmtTime, activityClass } from '../lib/time.js';
@@ -255,7 +255,10 @@ export default function Timeline() {
                     {data.entries.map((e) => (
                       <tr key={e.id}>
                         <td>{fmtTime(e.start_at)} – {fmtTime(e.end_at)}</td>
-                        <td><span className="dot" style={{ background: e.project_color || '#94a3b8' }} />{e.project_name || 'No project'}</td>
+                        <td>
+                          <span className="dot" style={{ background: e.project_color || '#94a3b8' }} />{e.project_name || 'No project'}
+                          {e.card_title && <div className="muted small"><Link to={`/boards/${e.project_id}?card=${e.card_id}`}>▥ {e.card_title}</Link></div>}
+                        </td>
                         <td>{fmtDuration(e.duration_seconds)}</td>
                         <td><Activity pct={e.activity_pct} /></td>
                         <td>
