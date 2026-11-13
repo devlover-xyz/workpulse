@@ -95,8 +95,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         host.layoutSubtreeIfNeeded()
         p.setContentSize(host.fittingSize)
         p.center()
-        p.orderFrontRegardless() // WorkPulse is a background (menu bar) app: show without being active
-        p.makeKey()
+        // WorkPulse is a background (menu bar) app: show without being active. The window must not
+        // take the keyboard either: the first Return typed in another app would answer "Keep".
+        p.orderFrontRegardless()
     }
 
     /// Size of the idle window while it is on screen (reported to the end-to-end suite).

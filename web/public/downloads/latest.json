@@ -1,9 +1,9 @@
 {
-  "build" : 12,
-  "notes" : "Fix: the idle Keep / Discard window now appears reliably, at full size and in front of other apps.",
-  "publishedAt" : "2026-11-13T13:14:51.010Z",
-  "sha256" : "941a7b00a8c81941a10e5b7c5c3e560e858be5b71ba511054dc460f49db855a2",
-  "signature" : "AOWZt22S8d0oe+whzvkG2wCHUtX2c0l0EylCI9kIwPByw3YRC0UZDPRZlNDcaoW0ye788XtmWJMGLKvV0LRhDQ==",
-  "url" : "https://workpulse.amanahworks.com/downloads/WorkPulse-1.2.1.zip",
-  "version" : "1.2.1"
+  "build" : 13,
+  "notes" : "One screenshot per 10-minute slot even after switching projects; the idle window no longer takes the keyboard.",
+  "publishedAt" : "2026-11-13T17:51:15.659Z",
+  "sha256" : "0a2884ffab8ca220381c599960a9073e7ce2f8e03c204ec4fe6e272ed92407de",
+  "signature" : "rXKm3xHwv5YWFlhkUyAoXhqjgh5yArTZO2SKPy0OGqD0U3zO5R5lDtQG4uUlTvoSX5MEDxkcfAkcy4ruwRD8AQ==",
+  "url" : "https://workpulse.amanahworks.com/downloads/WorkPulse-1.2.2.zip",
+  "version" : "1.2.2"
 }

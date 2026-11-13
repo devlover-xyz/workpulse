@@ -23,7 +23,8 @@ func simulate() async -> Int32 {
     let projectA = arg("--project-a")
     let projectB = arg("--project-b")
 
-    var now = ((Date().timeIntervalSince1970 - 50 * 60) / 60).rounded(.down) * 60
+    // Start on a 10-minute boundary so the 30 minutes always cover exactly three screenshot slots.
+    var now = ((Date().timeIntervalSince1970 - 50 * 60) / 600).rounded(.down) * 600
     var idle = 0.0
     var window = WindowInfo(app: "Visual Studio Code")
 

@@ -212,6 +212,22 @@ final class TrackerTests: XCTestCase {
         ])
     }
 
+    func testSwitchingProjectDoesNotAddASecondScreenshotToTheSameSlot() async {
+        let h = Harness()
+        h.tracker.start("a")
+        await h.run(7 * 60, awaitShots: true) // shot at 02:05
+        h.tracker.switchProject("b") // 02:07, same slot
+        await h.run(10 * 60, awaitShots: true) // next slot: shot at 02:15
+        h.tracker.stop()
+        h.tracker.start("a") // 02:17, same slot again
+        await h.run(10 * 60, awaitShots: true) // shot at 02:25
+        h.tracker.stop()
+        await h.tracker.flush()
+        XCTAssertEqual(h.api.screenshots.map(\.takenAt), [
+            "2026-11-10T02:05:00.000Z", "2026-11-10T02:15:00.000Z", "2026-11-10T02:25:00.000Z",
+        ])
+    }
+
     func testRespectsDisabledAndUnblurredScreenshots() async {
         let off = Harness(settings: { $0.screenshotsEnabled = false })
         off.tracker.start(nil)

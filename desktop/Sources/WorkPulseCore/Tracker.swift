@@ -67,6 +67,8 @@ public final class Tracker {
     var currentWindow: (app: String, domain: String)?
     var nextShotAt: Double?
     var shotWindowEnd = 0.0
+    /// End of the window the last screenshot was taken in; that window never gets a second one.
+    var lastShotWindowEnd = 0.0
     private var flushTask: Task<Void, Never>?
 
     public init(
@@ -407,11 +409,17 @@ public final class Tracker {
 
     /// One screenshot at a random moment in each clock-aligned window (e.g. 18:10–18:20), so every
     /// 10-minute slot on the dashboard timeline gets exactly one. Windows that started before the
-    /// timer did are shortened to the part that is left.
+    /// timer did are shortened to the part that is left. A window that already has its screenshot
+    /// (the timer was restarted or the project switched after it) is skipped.
     func scheduleScreenshot(from t: Double) {
         let interval = settings.screenshotIntervalMin * Self.minute
-        shotWindowEnd = ((t / interval).rounded(.down) + 1) * interval
-        nextShotAt = t + (random() * (shotWindowEnd - t)).rounded(.down)
+        var from = t
+        shotWindowEnd = ((from / interval).rounded(.down) + 1) * interval
+        if shotWindowEnd == lastShotWindowEnd {
+            from = shotWindowEnd
+            shotWindowEnd += interval
+        }
+        nextShotAt = from + (random() * (shotWindowEnd - from)).rounded(.down)
     }
 
     func maybeScreenshot(_ now: Double) {
@@ -422,7 +430,9 @@ public final class Tracker {
         let blur = level != "none"
         let pct = activityPct(from: now - interval, to: now)
         let app = currentWindow?.app
-        scheduleScreenshot(from: max(shotWindowEnd, now))
+        // The shot belongs to the window `now` is in (a late shot can land past the planned one).
+        lastShotWindowEnd = ((now / interval).rounded(.down) + 1) * interval
+        scheduleScreenshot(from: now)
         pendingShot = Task { [weak self] in
             do {
                 if let image = try await capture(level), let self {
