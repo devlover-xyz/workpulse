@@ -21,7 +21,8 @@ function profile(prefix) {
 test('native macOS app: sign in, track a project, handle idle, sync to the web dashboard', async ({ page }) => {
   const env = await createOrg({ settings: { idleTimeoutMin: 1 } });
   const { userData, idleFile, setIdle } = profile('workpulse-native-');
-  let app = await DesktopApp.launch(userData, idleFile);
+  // WP_E2E_WINDOWS: really put the idle window on screen, so its presence and size are checked.
+  let app = await DesktopApp.launch(userData, idleFile, { env: { WP_E2E_WINDOWS: '1' } });
 
   try {
     // --- sign in
@@ -57,6 +58,10 @@ test('native macOS app: sign in, track a project, handle idle, sync to the web d
     setIdle(75);
     s = await app.waitFor((st) => st.idle, { message: 'idle prompt' });
     const frozen = s.elapsed;
+    // the small Keep / Discard window pops up, at its full size (title bar + question + buttons)
+    s = await app.waitFor((st) => st.idleWindow, { message: 'idle window on screen' });
+    expect(s.idleWindow.width).toBe(360);
+    expect(s.idleWindow.height).toBeGreaterThan(150);
     await sleep(2000);
     expect(app.state().elapsed).toBe(frozen);
     setIdle(0);
@@ -64,11 +69,12 @@ test('native macOS app: sign in, track a project, handle idle, sync to the web d
     s = await app.send('keep');
     expect(s.idle).toBe(false);
     expect(s.running).toBe(true);
+    await app.waitFor((st) => st.idleWindow === null, { message: 'idle window to close after answering' });
 
     // --- away again; this time discard -> a fresh entry starts for the same project
     await sleep(1500);
     setIdle(75);
-    await app.waitFor((st) => st.idle, { message: 'second idle prompt' });
+    await app.waitFor((st) => st.idle && st.idleWindow, { message: 'second idle prompt and window' });
     setIdle(0);
     s = await app.send('discard');
     expect(s).toMatchObject({ idle: false, running: true, currentProject: 'Website Redesign' });

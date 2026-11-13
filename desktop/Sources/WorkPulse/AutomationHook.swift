@@ -18,11 +18,14 @@ final class AutomationHook {
 
     private let openURL: (URL) -> Void
 
-    init?(model: AppModel, updater: Updater, openURL: @escaping (URL) -> Void) {
+    private let idleWindowSize: () -> NSSize?
+
+    init?(model: AppModel, updater: Updater, openURL: @escaping (URL) -> Void, idleWindowSize: @escaping () -> NSSize?) {
         guard let path = ProcessInfo.processInfo.environment["WP_E2E_DIR"] else { return nil }
         self.model = model
         self.updater = updater
         self.openURL = openURL
+        self.idleWindowSize = idleWindowSize
         dir = URL(fileURLWithPath: path, isDirectory: true)
         let t = Timer(timeInterval: 0.2, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.poll() } }
         RunLoop.main.add(t, forMode: .common)
@@ -126,6 +129,7 @@ final class AutomationHook {
             "card": s.cardTitle ?? NSNull(),
             "cardId": s.cardId ?? NSNull(),
             "linkNotice": model.linkNotice ?? NSNull(),
+            "idleWindow": idleWindowSize().map { ["width": Int($0.width), "height": Int($0.height)] as Any } ?? NSNull(),
             "menuBar": model.menuBarTitle,
             "appVersion": updater.currentVersion,
             "appBuild": updater.currentBuild,

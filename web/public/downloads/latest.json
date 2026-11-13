@@ -1,9 +1,9 @@
 {
-  "build" : 11,
-  "notes" : "Start tracking from a board card in the web dashboard: the timer starts on that card. The card you are tracking is shown under the project.",
-  "publishedAt" : "2026-11-13T13:04:39.187Z",
-  "sha256" : "edb74a3d2f005fd48bc5be513b199496bb617fe0efeb3262ff0cf50b99c5e72a",
-  "signature" : "I+SPOuTCE2geaZLEtdewY9KOZ7mU7lc7ZMOguV3drE05pBj0zrwzlmTTX4sTLmKz2FhzRCeO/QKXo4qGgOVuDg==",
-  "url" : "https://workpulse.amanahworks.com/downloads/WorkPulse-1.2.0.zip",
-  "version" : "1.2.0"
+  "build" : 12,
+  "notes" : "Fix: the idle Keep / Discard window now appears reliably, at full size and in front of other apps.",
+  "publishedAt" : "2026-11-13T13:14:51.010Z",
+  "sha256" : "941a7b00a8c81941a10e5b7c5c3e560e858be5b71ba511054dc460f49db855a2",
+  "signature" : "AOWZt22S8d0oe+whzvkG2wCHUtX2c0l0EylCI9kIwPByw3YRC0UZDPRZlNDcaoW0ye788XtmWJMGLKvV0LRhDQ==",
+  "url" : "https://workpulse.amanahworks.com/downloads/WorkPulse-1.2.1.zip",
+  "version" : "1.2.1"
 }

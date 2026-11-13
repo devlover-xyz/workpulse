@@ -25,17 +25,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var idleWindow: NSPanel?
     private var idleWatch: AnyCancellable?
     private var boot: Task<Void, Never>?
+    /// The end-to-end suite normally runs without windows; WP_E2E_WINDOWS=1 shows them.
+    private let showsWindowsUnderTest = ProcessInfo.processInfo.environment["WP_E2E_WINDOWS"] == "1"
     private var automation: AutomationHook?
     private var terminating = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory) // menu bar app: no Dock icon
-        model.onIdle = { [weak self] in self?.showIdleWindow() }
-        // The idle window goes away as soon as the question is answered (here or in the popover).
+        // The idle window follows the tracker state: it appears when the timer goes idle and goes
+        // away as soon as the question is answered (here or in the popover). `$state` fires just
+        // before the new value is stored, so act on the next main-queue turn, when the view has it.
         idleWatch = model.$state.map { $0.idle != nil }.removeDuplicates().sink { [weak self] idle in
-            if !idle { self?.idleWindow?.orderOut(nil) }
+            DispatchQueue.main.async {
+                if idle { self?.showIdleWindow() } else { self?.idleWindow?.orderOut(nil) }
+            }
         }
-        automation = AutomationHook(model: model, updater: updater, openURL: { [weak self] in self?.open($0) })
+        automation = AutomationHook(model: model, updater: updater, openURL: { [weak self] in self?.open($0) },
+                                    idleWindowSize: { [weak self] in self?.idleWindowSize })
         let headless = automation != nil
         updater.prepareForRestart = { [weak self] in await self?.model.shutdown() }
         if !headless { updater.startAutomaticChecks() }
@@ -68,7 +74,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// A small floating card asking whether to keep the time the user was away.
     func showIdleWindow() {
-        if automation != nil { return }
+        if automation != nil && !showsWindowsUnderTest { return }
+        guard model.state.idle != nil else { return }
         if idleWindow == nil {
             let host = NSHostingView(rootView: IdleWindowView().environmentObject(model))
             let p = KeyPanel(contentRect: NSRect(origin: .zero, size: host.fittingSize),
@@ -84,10 +91,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             p.contentView = host
             idleWindow = p
         }
-        guard let p = idleWindow else { return }
-        if let size = p.contentView?.fittingSize { p.setContentSize(size) }
+        guard let p = idleWindow, let host = p.contentView else { return }
+        host.layoutSubtreeIfNeeded()
+        p.setContentSize(host.fittingSize)
         p.center()
-        p.makeKeyAndOrderFront(nil)
+        p.orderFrontRegardless() // WorkPulse is a background (menu bar) app: show without being active
+        p.makeKey()
+    }
+
+    /// Size of the idle window while it is on screen (reported to the end-to-end suite).
+    var idleWindowSize: NSSize? {
+        guard let p = idleWindow, p.isVisible else { return nil }
+        return p.frame.size
     }
 
     /// A regular window with the same UI, used for sign-in.
