@@ -109,6 +109,13 @@ public final class APIClient: TrackerAPI, @unchecked Sendable {
         return try decode(try await call("POST", "/tracker/heartbeat", Body(id: currentEntryId)), Res.self).settings
     }
 
+    /// Adds manual time (work done away from the computer). Returns the entry's status:
+    /// "approved", or "pending" when the organization reviews members' manual time.
+    public func addManualEntry(_ body: ManualEntryBody) async throws -> String {
+        struct Res: Decodable { let status: String }
+        return try decode(try await call("POST", "/entries", body), Res.self).status
+    }
+
     public func todaySeconds(from: String, to: String, tz: Int) async throws -> Double {
         struct Totals: Decodable { let seconds: Double }
         struct Res: Decodable { let totals: Totals }

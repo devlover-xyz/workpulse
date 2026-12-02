@@ -1,9 +1,9 @@
 {
-  "build" : 13,
-  "notes" : "One screenshot per 10-minute slot even after switching projects; the idle window no longer takes the keyboard.",
-  "publishedAt" : "2026-11-13T17:51:15.659Z",
-  "sha256" : "0a2884ffab8ca220381c599960a9073e7ce2f8e03c204ec4fe6e272ed92407de",
-  "signature" : "rXKm3xHwv5YWFlhkUyAoXhqjgh5yArTZO2SKPy0OGqD0U3zO5R5lDtQG4uUlTvoSX5MEDxkcfAkcy4ruwRD8AQ==",
-  "url" : "https://workpulse.amanahworks.com/downloads/WorkPulse-1.2.2.zip",
-  "version" : "1.2.2"
+  "build" : 14,
+  "notes" : "Stop button in the idle prompt. Add manual time from the desktop app.",
+  "publishedAt" : "2026-12-02T12:47:26.442Z",
+  "sha256" : "ccff4b232a142cdf0f90e344c9b798ec16369a5969fb4f0c0e79a1cd9144dbfc",
+  "signature" : "awrtCKhlsoj4T8agnvwCnl8L5ZhHe0sGwPTV5LBev//cEuarIBdTSw1HKSWtOZBulexGbQhczL1ATl5/6V2VCA==",
+  "url" : "https://workpulse.amanahworks.com/downloads/WorkPulse-1.3.0.zip",
+  "version" : "1.3.0"
 }

@@ -31,6 +31,10 @@ final class AppModel: ObservableObject {
     /// Why a "Start tracking" link from the web could not be followed.
     @Published var linkNotice: String?
     @Published var selectedProjectId = ""   // "" = no project
+    /// The "Add manual time" form is showing instead of the timer.
+    @Published var manualFormOpen = false
+    /// What happened to the last manual time sent from the form (shown above the timer).
+    @Published var manualNotice: ManualTimeResult?
 
     private(set) var tracker: Tracker?
     private var api: APIClient?
@@ -208,6 +212,8 @@ final class AppModel: ObservableObject {
         saveConfig()
         signOutNotice = reason
         linkNotice = nil
+        manualFormOpen = false
+        manualNotice = nil
         screen = .login
     }
 
@@ -271,6 +277,59 @@ final class AppModel: ObservableObject {
         syncSoon()
     }
 
+    // MARK: Manual time
+
+    /// Adds time worked away from the computer (a meeting, a call from the phone) on `day`
+    /// between the clock times of `from` and `to`. Needs the server: manual time is not queued.
+    @discardableResult
+    func addManualTime(projectId: String?, day: Date, from: Date, to: Date, note: String) async -> ManualTimeResult {
+        let result = await sendManualTime(projectId: projectId, day: day, from: from, to: to, note: note)
+        if case .failed = result {} else {
+            manualNotice = result
+            manualFormOpen = false
+            let shown = result
+            Task { [weak self] in
+                try? await Task.sleep(nanoseconds: 10_000_000_000)
+                if self?.manualNotice == shown { self?.manualNotice = nil }
+            }
+        }
+        return result
+    }
+
+    private func sendManualTime(projectId: String?, day: Date, from: Date, to: Date, note: String) async -> ManualTimeResult {
+        guard let api, let tracker else { return .failed("Sign in first") }
+        let cal = Calendar.current
+        func at(_ time: Date) -> Date? {
+            let t = cal.dateComponents([.hour, .minute], from: time)
+            return cal.date(bySettingHour: t.hour ?? 0, minute: t.minute ?? 0, second: 0, of: day)
+        }
+        let text = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let start = at(from), let end = at(to) else { return .failed("Invalid time") }
+        if text.isEmpty { return .failed("Please add a note explaining the manual time") }
+        if end <= start { return .failed("The end time must be after the start time") }
+        if end.timeIntervalSinceNow > 60 { return .failed("Manual time cannot be in the future") }
+        if state.running {
+            let runningSince = Date().addingTimeInterval(-Double(state.elapsedSeconds))
+            if end > runningSince { return .failed("This time overlaps with the timer that is running") }
+        }
+        let project = projectId.flatMap { $0.isEmpty ? nil : $0 }
+        let body = ManualEntryBody(projectId: project, startAt: ISO.string(start.timeIntervalSince1970),
+                                   endAt: ISO.string(end.timeIntervalSince1970), note: String(text.prefix(500)))
+        do {
+            let status = try await api.addManualEntry(body)
+            await tracker.loadTotalsFromServer()
+            refresh()
+            let seconds = Int(end.timeIntervalSince(start))
+            let name = projects.first { $0.id == project }?.name
+            return status == "pending" ? .pending(seconds: seconds, project: name) : .added(seconds: seconds, project: name)
+        } catch let err as APIError where err.status == 401 {
+            await logout(reason: err.message)
+            return .failed(err.message)
+        } catch {
+            return .failed(error.localizedDescription)
+        }
+    }
+
     func syncNow() async {
         await tracker?.flush()
         await tracker?.heartbeat()
@@ -300,6 +359,12 @@ final class AppModel: ObservableObject {
     var currentProjectName: String? { projects.first { $0.id == state.projectId }?.name }
 }
 
+enum ManualTimeResult: Equatable {
+    case added(seconds: Int, project: String?)
+    case pending(seconds: Int, project: String?)
+    case failed(String)
+}
+
 enum Format {
     static func clock(_ s: Int) -> String {
         String(format: "%d:%02d:%02d", s / 3600, (s % 3600) / 60, s % 60)
@@ -308,6 +373,13 @@ enum Format {
     /// The big timer in the window: always two-digit hours (00:23:14).
     static func timer(_ s: Int) -> String {
         String(format: "%02d:%02d:%02d", s / 3600, (s % 3600) / 60, s % 60)
+    }
+
+    /// "1h 30m", "45m", "2h".
+    static func duration(_ s: Int) -> String {
+        let h = s / 3600, m = (s % 3600) / 60
+        if h == 0 { return "\(m)m" }
+        return m == 0 ? "\(h)h" : "\(h)h \(m)m"
     }
 
     static func hm(_ s: Int) -> String {

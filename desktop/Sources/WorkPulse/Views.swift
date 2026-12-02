@@ -50,7 +50,8 @@ struct ContentView: View {
         Group {
             switch model.screen {
             case .login: LoginView()
-            case .tracker: TrackerView()
+            case .tracker:
+                if model.manualFormOpen { ManualTimeView() } else { TrackerView() }
             }
         }
         .frame(width: Theme.width)
@@ -269,6 +270,7 @@ struct TrackerView: View {
                 if let notice = model.linkNotice {
                     Notice(title: "Could not start tracking", message: notice, tint: Theme.amber, background: Theme.amberBg, border: Theme.amberBorder)
                 }
+                if let result = model.manualNotice { manualNotice(result) }
                 timerCard
                 stats
                 privacy
@@ -280,6 +282,16 @@ struct TrackerView: View {
             .padding(.bottom, 16)
 
             Footer {
+                Button { model.manualFormOpen = true } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "plus").font(.system(size: 11, weight: .bold))
+                        Text("Add time")
+                    }
+                    .frame(minHeight: 44)
+                }
+                .buttonStyle(LinkButtonStyle(color: Theme.textMuted))
+                .help("Add time worked away from this computer")
+                .disabled(model.state.idle != nil)
                 Button(action: model.openDashboard) {
                     HStack(spacing: 6) {
                         Text("Open dashboard")
@@ -346,6 +358,12 @@ struct TrackerView: View {
             // Click anywhere else to close.
             Color.black.opacity(0.001).onTapGesture { menuOpen = false }
             VStack(spacing: 0) {
+                Button("Add manual time…") {
+                    menuOpen = false
+                    model.manualFormOpen = true
+                }
+                .buttonStyle(GhostButtonStyle())
+                .disabled(model.state.idle != nil)
                 Button(model.syncing ? "Syncing…" : "Sync now") {
                     menuOpen = false
                     Task { await model.manualSync() }
@@ -502,6 +520,32 @@ struct TrackerView: View {
         return "\(shots) \(apps) Keystrokes counted, never recorded."
     }
 
+    private func manualNotice(_ result: ManualTimeResult) -> some View {
+        let (title, seconds, project): (String, Int, String?) = {
+            switch result {
+            case .added(let s, let p): return ("Manual time added", s, p)
+            case .pending(let s, let p): return ("Manual time sent for approval", s, p)
+            case .failed: return ("", 0, nil)
+            }
+        }()
+        let pending: Bool = { if case .pending = result { return true } else { return false } }()
+        let message = "\(Format.duration(seconds)) on \(project ?? "no project")." + (pending ? " It counts once a manager approves it." : "")
+        return Notice(title: title, message: message,
+                      tint: pending ? Theme.amber : Theme.green,
+                      background: pending ? Theme.amberBg : Theme.runningBg,
+                      border: pending ? Theme.amberBorder : Theme.runningBorder)
+            .overlay(alignment: .topTrailing) {
+                Button { model.manualNotice = nil } label: {
+                    Image(systemName: "xmark").font(.system(size: 10, weight: .bold)).foregroundStyle(Theme.textMuted)
+                        .frame(width: 24, height: 24)
+                }
+                .buttonStyle(.plain)
+                .padding(6)
+                .accessibilityLabel("Dismiss")
+            }
+            .accessibilityIdentifier("manualNotice")
+    }
+
     private var screenRecordingWarning: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Screenshots are paused").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.amber)
@@ -514,6 +558,156 @@ struct TrackerView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.amberBg, in: RoundedRectangle(cornerRadius: 12))
         .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.amberBorder))
+    }
+}
+
+// MARK: - Manual time
+
+/// "Add manual time": time worked away from this computer, logged with a note.
+struct ManualTimeView: View {
+    @EnvironmentObject var model: AppModel
+    @State private var projectId = ""
+    @State private var day = Date()
+    @State private var from = Date()
+    @State private var to = Date()
+    @State private var note = ""
+    @State private var error: String?
+    @State private var sending = false
+
+    private var project: Project? { model.projects.first { $0.id == projectId } }
+
+    /// Minutes between the two clock times (negative when the end is before the start).
+    private var minutes: Int {
+        let cal = Calendar.current
+        let a = cal.dateComponents([.hour, .minute], from: from), b = cal.dateComponents([.hour, .minute], from: to)
+        return ((b.hour ?? 0) * 60 + (b.minute ?? 0)) - ((a.hour ?? 0) * 60 + (a.minute ?? 0))
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                Button { model.manualFormOpen = false } label: {
+                    Image(systemName: "chevron.left").font(.system(size: 14, weight: .bold))
+                }
+                .buttonStyle(GhostButtonStyle(foreground: Theme.icon, height: 32, alignment: .center))
+                .frame(width: 32)
+                .accessibilityLabel("Back")
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Add manual time").font(.system(size: 15, weight: .semibold))
+                    Text("Time worked away from this computer").font(.system(size: 12)).foregroundStyle(Theme.textMuted)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(EdgeInsets(top: 18, leading: 14, bottom: 14, trailing: 20))
+
+            VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Project").font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.textMuted)
+                    Menu {
+                        Picker("Project", selection: $projectId) {
+                            Text("No project").tag("")
+                            ForEach(model.projects) { p in Text(p.name).tag(p.id) }
+                        }
+                        .pickerStyle(.inline)
+                        .labelsHidden()
+                    } label: {
+                        HStack(spacing: 11) {
+                            Circle().fill(project.map { Color(hex: $0.color) } ?? Theme.textDim).frame(width: 9, height: 9)
+                            Text(project?.name ?? "No project").font(.system(size: 14, weight: .medium)).foregroundStyle(Theme.text).lineLimit(1)
+                            Spacer(minLength: 8)
+                            Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.textMuted)
+                        }
+                        .padding(.horizontal, 12)
+                        .frame(height: 40)
+                        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 10))
+                        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.borderStrong))
+                        .contentShape(Rectangle())
+                    }
+                    .menuStyle(.button)
+                    .buttonStyle(.plain)
+                    .menuIndicator(.hidden)
+                    .accessibilityLabel("Project")
+                }
+
+                LabeledField("Date") {
+                    DatePicker("", selection: $day, in: ...Date(), displayedComponents: .date)
+                        .datePickerStyle(.field)
+                        .labelsHidden()
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+
+                HStack(spacing: 10) {
+                    LabeledField("From") {
+                        DatePicker("", selection: $from, displayedComponents: .hourAndMinute)
+                            .datePickerStyle(.field).labelsHidden().frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    LabeledField("To") {
+                        DatePicker("", selection: $to, displayedComponents: .hourAndMinute)
+                            .datePickerStyle(.field).labelsHidden().frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Note").font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.textMuted)
+                    TextField("", text: $note, prompt: Text("What did you work on?"), axis: .vertical)
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 14))
+                        .lineLimit(3...5)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 10)
+                        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 10))
+                        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.borderStrong))
+                        .accessibilityLabel("Note")
+                }
+
+                HStack(spacing: 6) {
+                    Image(systemName: "clock").font(.system(size: 12, weight: .medium))
+                    Text(minutes > 0 ? "Duration \(Format.duration(minutes * 60))" : "The end time must be after the start time")
+                }
+                .font(.system(size: 12))
+                .foregroundStyle(minutes > 0 ? Theme.textMuted : Theme.amber)
+
+                if let error {
+                    Text(error).font(.system(size: 13)).foregroundStyle(Theme.danger).fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("manualError")
+                }
+
+                HStack(spacing: 8) {
+                    Button("Cancel") { model.manualFormOpen = false }
+                        .buttonStyle(GhostButtonStyle(height: 44, alignment: .center, bordered: true, radius: 10, weight: .semibold))
+                    Button(sending ? "Adding…" : "Add time") { submit() }
+                        .buttonStyle(FilledButtonStyle(height: 44, fontSize: 14))
+                        .disabled(sending || minutes <= 0 || note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.bottom, 20)
+        }
+        .onAppear(perform: prefill)
+    }
+
+    /// Starts from the last hour on the current project, on 5-minute steps.
+    private func prefill() {
+        projectId = model.selectedProjectId
+        let now = Date()
+        let step = 5 * 60.0
+        let end = Date(timeIntervalSince1970: (now.timeIntervalSince1970 / step).rounded(.down) * step)
+        let start = end.addingTimeInterval(-3600)
+        if Calendar.current.isDate(start, inSameDayAs: end) {
+            (day, from, to) = (end, start, end)
+        } else {
+            (day, from, to) = (end, Calendar.current.startOfDay(for: end), end)
+        }
+    }
+
+    private func submit() {
+        error = nil
+        sending = true
+        Task {
+            let result = await model.addManualTime(projectId: projectId, day: day, from: from, to: to, note: note)
+            sending = false
+            if case .failed(let message) = result { error = message }
+        }
     }
 }
 
@@ -565,8 +759,19 @@ struct IdlePrompt: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             HStack(spacing: 8) {
+                Button {
+                    Task { await model.stop() }
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "stop.fill").font(.system(size: 10))
+                        Text("Stop")
+                    }
+                }
+                .buttonStyle(GhostButtonStyle(foreground: Theme.danger, height: 44, alignment: .center, bordered: true, radius: 10, weight: .semibold))
+                .help("Stop the timer at \(idle.since.formatted(date: .omitted, time: .shortened)); the time away is not counted")
                 Button("Discard") { model.resolveIdle(keep: false) }
                     .buttonStyle(GhostButtonStyle(height: 44, alignment: .center, bordered: true, radius: 10, weight: .semibold))
+                    .help("Drop the time away and keep tracking")
                 Button("Keep") { model.resolveIdle(keep: true) }
                     .buttonStyle(FilledButtonStyle(background: Theme.text, foreground: Theme.bg, height: 44, fontSize: 14))
                     .keyboardShortcut(.defaultAction)

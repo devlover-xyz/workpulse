@@ -79,6 +79,18 @@ public struct EntryBody: Codable, Equatable, Sendable {
     }
 }
 
+/// A manual time entry (POST /entries). The server requires a note and rejects overlaps.
+public struct ManualEntryBody: Codable, Equatable, Sendable {
+    public var projectId: String?
+    public var startAt: String
+    public var endAt: String
+    public var note: String
+    public init(projectId: String?, startAt: String, endAt: String, note: String) {
+        self.projectId = projectId; self.startAt = startAt; self.endAt = endAt; self.note = note
+    }
+    enum CodingKeys: String, CodingKey { case projectId = "project_id", startAt = "start_at", endAt = "end_at", note }
+}
+
 public struct ActivitySample: Codable, Equatable, Sendable {
     public var minuteAt: String
     public var entryId: String

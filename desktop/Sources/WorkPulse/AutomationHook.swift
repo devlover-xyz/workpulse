@@ -15,6 +15,8 @@ final class AutomationHook {
     private var timer: Timer?
     private var ack = ""
     private var busy = false
+    /// Why the last "addManual" was refused (the form shows it under the fields).
+    private var manualError: String?
 
     private let openURL: (URL) -> Void
 
@@ -42,6 +44,9 @@ final class AutomationHook {
         var file: String?
         var view: String?
         var url: String?
+        var from: String?
+        var to: String?
+        var note: String?
     }
 
     private func poll() {
@@ -70,6 +75,16 @@ final class AutomationHook {
             model.projectChanged()
         case "start": model.start()
         case "stop": await model.stop()
+        case "openManual": model.manualFormOpen = true
+        case "addManual":
+            // from / to are ISO times on the same local day, as picked in the form.
+            let from = c.from.flatMap(ISO.parse).map { Date(timeIntervalSince1970: $0) } ?? Date()
+            let to = c.to.flatMap(ISO.parse).map { Date(timeIntervalSince1970: $0) } ?? Date()
+            let project = model.projects.first { $0.name == c.project }?.id
+            manualError = nil
+            if case .failed(let msg) = await model.addManualTime(projectId: project, day: from, from: from, to: to, note: c.note ?? "") {
+                manualError = msg
+            }
         case "keep": model.resolveIdle(keep: true)
         case "discard": model.resolveIdle(keep: false)
         case "sync": await model.syncNow()
@@ -129,6 +144,15 @@ final class AutomationHook {
             "card": s.cardTitle ?? NSNull(),
             "cardId": s.cardId ?? NSNull(),
             "linkNotice": model.linkNotice ?? NSNull(),
+            "manualForm": model.manualFormOpen,
+            "manualError": manualError ?? NSNull(),
+            "manualNotice": {
+                switch model.manualNotice {
+                case .added: return "added"
+                case .pending: return "pending"
+                default: return NSNull()
+                }
+            }() as Any,
             "idleWindow": idleWindowSize().map { ["width": Int($0.width), "height": Int($0.height)] as Any } ?? NSNull(),
             "menuBar": model.menuBarTitle,
             "appVersion": updater.currentVersion,
