@@ -282,16 +282,6 @@ struct TrackerView: View {
             .padding(.bottom, 16)
 
             Footer {
-                Button { model.manualFormOpen = true } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "plus").font(.system(size: 11, weight: .bold))
-                        Text("Add time")
-                    }
-                    .frame(minHeight: 44)
-                }
-                .buttonStyle(LinkButtonStyle(color: Theme.textMuted))
-                .help("Add time worked away from this computer")
-                .disabled(model.state.idle != nil)
                 Button(action: model.openDashboard) {
                     HStack(spacing: 6) {
                         Text("Open dashboard")
@@ -439,6 +429,18 @@ struct TrackerView: View {
             }
             .buttonStyle(FilledButtonStyle(background: running ? Theme.text : Theme.green, foreground: running ? Theme.bg : Theme.onGreen))
             .disabled(model.state.idle != nil)
+            .padding(.bottom, -8)
+
+            Button { model.manualFormOpen = true } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "plus").font(.system(size: 11, weight: .bold))
+                    Text("Add manual time")
+                }
+            }
+            .buttonStyle(GhostButtonStyle(foreground: Theme.textMuted, height: 34, alignment: .center))
+            .help("Add time worked away from this computer")
+            .disabled(model.state.idle != nil)
+            .padding(.bottom, -8)
         }
         .padding(20)
         .background(running ? Theme.runningBg : Theme.surface, in: RoundedRectangle(cornerRadius: 16))

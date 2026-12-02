@@ -1,9 +1,9 @@
 {
-  "build" : 14,
-  "notes" : "Stop button in the idle prompt. Add manual time from the desktop app.",
-  "publishedAt" : "2026-12-02T12:47:26.442Z",
-  "sha256" : "ccff4b232a142cdf0f90e344c9b798ec16369a5969fb4f0c0e79a1cd9144dbfc",
-  "signature" : "awrtCKhlsoj4T8agnvwCnl8L5ZhHe0sGwPTV5LBev//cEuarIBdTSw1HKSWtOZBulexGbQhczL1ATl5/6V2VCA==",
-  "url" : "https://workpulse.amanahworks.com/downloads/WorkPulse-1.3.0.zip",
-  "version" : "1.3.0"
+  "build" : 15,
+  "notes" : "Add manual time moved under the Start button; tidier footer.",
+  "publishedAt" : "2026-12-02T12:52:00.544Z",
+  "sha256" : "ed494d133af20af8034e65bd5d1d10eb2f521b057ec5fb9005ccfc940af6cf3d",
+  "signature" : "nmJEnG3AuqUgFWjVa0lCmeogmTCVzvDUkNgr3vANrZBF9rVqev+GrHgcYobnv0oVYVl1OrRgEFYOxpjeKpJ9DA==",
+  "url" : "https://workpulse.amanahworks.com/downloads/WorkPulse-1.3.1.zip",
+  "version" : "1.3.1"
 }
