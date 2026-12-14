@@ -354,6 +354,13 @@ struct TrackerView: View {
                 }
                 .buttonStyle(GhostButtonStyle())
                 .disabled(model.state.idle != nil)
+                if model.meetEnabled {
+                    Button("Start meeting…") {
+                        menuOpen = false
+                        model.requestMeeting()
+                    }
+                    .buttonStyle(GhostButtonStyle())
+                }
                 Button(model.syncing ? "Syncing…" : "Sync now") {
                     menuOpen = false
                     Task { await model.manualSync() }
@@ -441,6 +448,18 @@ struct TrackerView: View {
             .help("Add time worked away from this computer")
             .disabled(model.state.idle != nil)
             .padding(.bottom, -8)
+
+            if model.meetEnabled {
+                Button { model.requestMeeting() } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "video.fill").font(.system(size: 11, weight: .semibold))
+                        Text("Start meeting")
+                    }
+                }
+                .buttonStyle(GhostButtonStyle(foreground: Theme.link, height: 34, alignment: .center))
+                .help("Open a video meeting — screen share, webcam and mic")
+                .padding(.bottom, -8)
+            }
         }
         .padding(20)
         .background(running ? Theme.runningBg : Theme.surface, in: RoundedRectangle(cornerRadius: 16))

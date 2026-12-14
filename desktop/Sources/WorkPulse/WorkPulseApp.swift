@@ -21,7 +21,11 @@ struct WorkPulseApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let model = AppModel()
     let updater = Updater()
+    private lazy var meetModel = MeetModel(mint: { [model] project, room in
+        try await model.meetToken(project: project, room: room)
+    })
     private var window: NSWindow?
+    private var meetWindow: NSWindow?
     private var idleWindow: NSPanel?
     private var idleWatch: AnyCancellable?
     private var boot: Task<Void, Never>?
@@ -46,6 +50,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         updater.prepareForRestart = { [weak self] in await self?.model.shutdown() }
         if !headless { updater.startAutomaticChecks() }
         model.onNeedsWindow = { [weak self] in self?.showWindow() }
+        model.onOpenMeeting = { [weak self] link in self?.showMeetWindow(link) }
         boot = Task {
             await model.boot()
             // First run: open the sign-in window so people don't have to find the menu bar icon.
@@ -65,10 +70,42 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func open(_ url: URL) {
+        // workpulse://meet opens the meeting window; workpulse://start drives the tracker.
+        if let meet = MeetLink(url: url) {
+            Task {
+                await boot?.value
+                if model.screen == .tracker { showMeetWindow(meet) } else { showWindow() }
+            }
+            return
+        }
         guard let link = TrackLink(url: url) else { return }
         Task {
             await boot?.value // a link that launched the app waits for the saved session
             await model.open(link)
+        }
+    }
+
+    /// The meeting window (webcam / mic / screen share). Resizable, dark, separate from the popover
+    /// because video needs room to breathe.
+    func showMeetWindow(_ link: MeetLink?) {
+        if automation != nil { return }
+        if meetWindow == nil {
+            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 920, height: 640),
+                             styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: false)
+            w.title = "WorkPulse Meeting"
+            w.appearance = NSAppearance(named: .darkAqua)
+            w.backgroundColor = NSColor(Theme.bg)
+            w.titlebarAppearsTransparent = true
+            w.isReleasedWhenClosed = false
+            w.contentView = NSHostingView(rootView: MeetView(meet: meetModel).environmentObject(model))
+            w.center()
+            meetWindow = w
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        meetWindow?.makeKeyAndOrderFront(nil)
+        if let link {
+            if let project = link.projectId { meetModel.join(project: project) }
+            else if let room = link.room { meetModel.join(room: room) }
         }
     }
 

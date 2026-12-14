@@ -9,6 +9,7 @@ import { trackerRoutes } from './routes/tracker.js';
 import { entryRoutes } from './routes/entries.js';
 import { reportRoutes } from './routes/reports.js';
 import { boardRoutes } from './routes/boards.js';
+import { meetRoutes } from './routes/meet.js';
 
 export function createApp(resolve) {
   const app = new Hono().basePath('/api');
@@ -18,11 +19,12 @@ export function createApp(resolve) {
     c.header('Access-Control-Allow-Headers', 'Authorization, Content-Type');
     c.header('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
     if (c.req.method === 'OPTIONS') return c.body(null, 204);
-    const { db, storage, jwtSecret } = resolve(c);
+    const { db, storage, jwtSecret, livekit } = resolve(c);
     if (!jwtSecret) throw new Error('JWT_SECRET is not configured');
     c.set('db', db);
     c.set('storage', storage);
     c.set('jwtSecret', jwtSecret);
+    c.set('livekit', livekit || null);
     await next();
   });
   app.use('*', bodyLimit({ maxSize: 15 * 1024 * 1024, onError: (c) => c.json({ error: 'Payload too large' }, 413) }));
@@ -44,6 +46,7 @@ export function createApp(resolve) {
   app.route('/', entryRoutes());
   app.route('/', reportRoutes());
   app.route('/', boardRoutes());
+  app.route('/', meetRoutes());
 
   app.notFound((c) => c.json({ error: 'Not found' }, 404));
   app.onError((err, c) => {

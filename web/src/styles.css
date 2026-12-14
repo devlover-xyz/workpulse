@@ -401,3 +401,21 @@ input:focus, select:focus, textarea:focus, .btn:focus-visible { outline: 2px sol
 @keyframes live-pulse { 50% { opacity: .35; } }
 a.btn { display: inline-block; text-decoration: none; }
 a.btn:hover { text-decoration: none; }
+
+/* Meetings */
+.meet-lobby h3, .card + .card { margin-top: 0; }
+.meet-lobby + .card { margin-top: 16px; }
+.meet-lobby h3 { margin: 0 0 2px; }
+.meet-adhoc { display: flex; gap: 10px; margin-top: 12px; }
+.meet-adhoc input { flex: 1; min-width: 0; }
+.meet-rooms { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; margin-top: 12px; }
+.meet-room-card { display: flex; align-items: center; gap: 10px; text-align: left; font: inherit; cursor: pointer;
+  background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; color: var(--text); }
+.meet-room-card:hover { border-color: var(--brand); background: var(--brand-soft); }
+.meet-room-card:disabled { opacity: .6; cursor: wait; }
+.meet-room-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.meet-room-name { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.meet-room-go { color: var(--muted); font-size: 12px; flex: none; }
+/* The live conference fills the content area; LiveKit paints its own dark theme inside. */
+.meet-live { height: calc(100vh - 76px); border-radius: var(--radius); overflow: hidden; }
+@media (max-width: 720px) { .meet-live { height: calc(100vh - 32px); } }

@@ -65,6 +65,21 @@ public struct TrackerConfig: Codable, Sendable {
     public let projects: [Project]
 }
 
+/// Whether the server has meetings turned on, and the public SFU URL clients connect to.
+public struct MeetConfig: Codable, Sendable {
+    public let enabled: Bool
+    public let url: String?
+}
+
+/// A short-lived LiveKit join token, minted by the server for one meeting room.
+public struct MeetGrant: Codable, Sendable {
+    public let url: String
+    public let token: String
+    public let identity: String
+    public let room: String
+    public let title: String?
+}
+
 // MARK: - Sync payloads (snake_case to match the API)
 
 public struct EntryBody: Codable, Equatable, Sendable {

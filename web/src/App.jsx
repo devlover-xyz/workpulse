@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useState } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { api, auth } from './lib/api.js';
 import Layout from './components/Layout.jsx';
@@ -15,6 +15,9 @@ import Team from './pages/Team.jsx';
 import Projects from './pages/Projects.jsx';
 import Settings from './pages/Settings.jsx';
 import Download from './pages/Download.jsx';
+
+// The meeting page pulls in the LiveKit SDK (~1 MB), so load it only when someone opens it.
+const Meet = lazy(() => import('./pages/Meet.jsx'));
 
 const SessionContext = createContext(null);
 export const useSession = () => useContext(SessionContext);
@@ -70,6 +73,7 @@ export default function App() {
             <Route path="/boards/:projectId" element={<Board />} />
             <Route path="/reports" element={<Reports />} />
             <Route path="/apps" element={<Apps />} />
+            <Route path="/meet" element={<Suspense fallback={<div className="center muted">Loading…</div>}><Meet /></Suspense>} />
             {isManager && <Route path="/team" element={<Team />} />}
             {isManager && <Route path="/projects" element={<Projects />} />}
             {isOwner && <Route path="/settings" element={<Settings />} />}

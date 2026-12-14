@@ -5,10 +5,10 @@ import { createApp } from './app.js';
 import { openSqlite } from './db/sqlite.js';
 import { fileStorage } from './storage/file.js';
 
-export function createLocalServer({ db: givenDb, dbFile, dataDir, jwtSecret, webDist, port = 4000 }) {
+export function createLocalServer({ db: givenDb, dbFile, dataDir, jwtSecret, livekit, webDist, port = 4000 }) {
   const db = givenDb ?? openSqlite(dbFile);
   const storage = fileStorage(path.join(dataDir, 'screenshots'));
-  const api = createApp(() => ({ db, storage, jwtSecret }));
+  const api = createApp(() => ({ db, storage, jwtSecret, livekit }));
   const root = webDist ? path.resolve(webDist) : null;
 
   const server = Bun.serve({

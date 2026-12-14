@@ -1,0 +1,29 @@
+# LiveKit SFU for WorkPulse meetings (screen share + webcam + mic).
+# Single-node, no Redis. The WorkPulse server never talks to LiveKit — it only signs join tokens —
+# so only the browser / desktop clients connect here. The API key + secret are NOT in this file:
+# they are supplied at runtime via the LIVEKIT_KEYS env var (see docker-compose.yml) so no secret is
+# committed to git. They must match LIVEKIT_API_KEY / LIVEKIT_API_SECRET given to the app container.
+#
+# Runs with network_mode: host, so these ports bind directly on the host:
+#   7880/tcp  signaling (WebSocket), localhost only. Nginx proxies wss://<domain>/rtc → 127.0.0.1:7880.
+#   7881/tcp  ICE/TCP fallback for clients that cannot do UDP.
+#   50000-50200/udp  media (SRTP). Open this range in the host firewall.
+port: 7880
+bind_addresses:
+  - "127.0.0.1"
+
+rtc:
+  tcp_port: 7881
+  port_range_start: 50000
+  port_range_end: 50200
+  # On a cloud host behind 1:1 NAT, LiveKit discovers the public IP automatically.
+  use_external_ip: true
+
+# Embedded TURN helps clients behind strict firewalls. UDP TURN needs no certificate; for TURN/TLS
+# (443) point tls_port at a cert and open it too. Left off by default — the TCP fallback above
+# already covers most restrictive networks.
+turn:
+  enabled: false
+
+logging:
+  level: info

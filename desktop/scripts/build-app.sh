@@ -19,6 +19,13 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN/WorkPulse" "$APP/Contents/MacOS/WorkPulse"
 cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
+# Meetings link LiveKit's WebRTC + FFI as dynamic frameworks: embed them and point the binary at them,
+# or the app would not launch outside the build folder.
+mkdir -p "$APP/Contents/Frameworks"
+for FW in LiveKitWebRTC RustLiveKitFFI; do
+  ditto "$BIN/$FW.framework" "$APP/Contents/Frameworks/$FW.framework"
+done
+install_name_tool -add_rpath "@executable_path/../Frameworks" "$APP/Contents/MacOS/WorkPulse"
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -45,7 +52,9 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   </array>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSAppleEventsUsageDescription</key><string>WorkPulse reads the address of the active browser tab to record which website (domain only) you work in.</string>
-  <key>NSScreenCaptureUsageDescription</key><string>WorkPulse takes periodic (optionally blurred) screenshots while the timer is running.</string>
+  <key>NSScreenCaptureUsageDescription</key><string>WorkPulse takes periodic (optionally blurred) screenshots while the timer is running, and shares your screen in meetings when you choose to.</string>
+  <key>NSCameraUsageDescription</key><string>WorkPulse uses your camera when you turn it on in a meeting.</string>
+  <key>NSMicrophoneUsageDescription</key><string>WorkPulse uses your microphone when you join a meeting.</string>
 </dict>
 </plist>
 PLIST
@@ -58,9 +67,12 @@ if [ -z "$IDENTITY" ] && security find-certificate -c "WorkPulse Code Signing" >
   IDENTITY="WorkPulse Code Signing"
 fi
 if [ -n "$IDENTITY" ]; then
+  # Nested frameworks first: signing the app does not sign what is inside it.
+  codesign --force --sign "$IDENTITY" "$APP"/Contents/Frameworks/*.framework
   codesign --force --sign "$IDENTITY" "$APP"
   echo "Signed with \"$IDENTITY\""
 elif [ "${WP_ALLOW_ADHOC:-}" = "1" ] || [ "$CONFIG" = "debug" ]; then
+  codesign --force --sign - "$APP"/Contents/Frameworks/*.framework >/dev/null 2>&1 || true
   codesign --force --sign - "$APP" >/dev/null 2>&1 || echo "warning: ad-hoc codesign failed"
   echo "warning: ad-hoc signed: Screen Recording permission will not survive updates"
 else

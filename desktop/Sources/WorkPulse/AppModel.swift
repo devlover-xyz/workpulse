@@ -35,6 +35,8 @@ final class AppModel: ObservableObject {
     @Published var manualFormOpen = false
     /// What happened to the last manual time sent from the form (shown above the timer).
     @Published var manualNotice: ManualTimeResult?
+    /// Whether this server offers meetings (LiveKit configured). Hides the UI when off.
+    @Published var meetEnabled = false
 
     private(set) var tracker: Tracker?
     private var api: APIClient?
@@ -45,6 +47,8 @@ final class AppModel: ObservableObject {
     var onIdle: (() -> Void)?
     /// Asks for the window (sign-in, or to show `linkNotice`).
     var onNeedsWindow: (() -> Void)?
+    /// Asks the app delegate to open the meeting window (optionally joining a specific room).
+    var onOpenMeeting: ((MeetLink?) -> Void)?
 
     init() {
         let env = ProcessInfo.processInfo.environment
@@ -142,7 +146,19 @@ final class AppModel: ObservableObject {
             await tracker.loadTotalsFromServer()
             await tracker.flush()
         }
+        Task { [weak self] in
+            if let cfg = try? await api.meetConfig() { self?.meetEnabled = cfg.enabled }
+        }
     }
+
+    /// Mints a LiveKit join token for the current session (used by the meeting window).
+    func meetToken(project: String?, room: String?) async throws -> MeetGrant {
+        guard let api else { throw APIError(status: 401, message: "Sign in first") }
+        return try await api.meetToken(project: project, room: room)
+    }
+
+    /// Opens the meeting window, optionally joining a room straight away (from a workpulse://meet link).
+    func requestMeeting(_ link: MeetLink? = nil) { onOpenMeeting?(link) }
 
     private func startTimers() {
         stopTimers()
@@ -214,6 +230,7 @@ final class AppModel: ObservableObject {
         linkNotice = nil
         manualFormOpen = false
         manualNotice = nil
+        meetEnabled = false
         screen = .login
     }
 

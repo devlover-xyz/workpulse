@@ -27,3 +27,28 @@ public struct TrackLink: Equatable, Sendable {
         cardTitle = cardId == nil ? nil : value("title", max: 200)
     }
 }
+
+/// A `workpulse://meet?project=<id>` or `workpulse://meet?room=<name>` link, opened from the web
+/// dashboard (or a shared link) to join a meeting in the native app. With neither parameter it
+/// opens the meeting lobby.
+public struct MeetLink: Equatable, Sendable {
+    public static let scheme = "workpulse"
+
+    public let projectId: String?
+    public let room: String?
+
+    public init?(url: URL) {
+        guard url.scheme?.lowercased() == Self.scheme, url.host?.lowercased() == "meet" else { return nil }
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        func value(_ name: String, max: Int) -> String? {
+            guard let v = items.first(where: { $0.name == name })?.value?.trimmingCharacters(in: .whitespacesAndNewlines), !v.isEmpty else { return nil }
+            return String(v.prefix(max))
+        }
+        func id(_ name: String) -> String? {
+            guard let v = value(name, max: 64), v.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") }) else { return nil }
+            return v
+        }
+        projectId = id("project")
+        room = value("room", max: 80)
+    }
+}

@@ -25,6 +25,34 @@ final class TrackLinkTests: XCTestCase {
     }
 }
 
+final class MeetLinkTests: XCTestCase {
+    func testParsesProjectRoom() {
+        let link = MeetLink(url: URL(string: "workpulse://meet?project=p-1")!)
+        XCTAssertEqual(link?.projectId, "p-1")
+        XCTAssertNil(link?.room)
+    }
+
+    func testParsesNamedRoom() {
+        let link = MeetLink(url: URL(string: "workpulse://meet?room=Daily%20Standup")!)
+        XCTAssertEqual(link?.room, "Daily Standup")
+        XCTAssertNil(link?.projectId)
+    }
+
+    func testBareMeetLinkOpensLobby() {
+        let link = MeetLink(url: URL(string: "workpulse://meet")!)
+        XCTAssertNotNil(link)
+        XCTAssertNil(link?.projectId)
+        XCTAssertNil(link?.room)
+    }
+
+    func testRejectsOtherHostsAndSchemes() {
+        XCTAssertNil(MeetLink(url: URL(string: "workpulse://start?project=p1")!))
+        XCTAssertNil(MeetLink(url: URL(string: "https://meet?room=x")!))
+        // A path-traversal style project id is refused (room, which is free text, is not an id).
+        XCTAssertNil(MeetLink(url: URL(string: "workpulse://meet?project=a%2F..%2Fb")!)?.projectId)
+    }
+}
+
 @MainActor
 final class TrackerCardTests: XCTestCase {
     func testTimeTrackedOnACardIsSyncedWithTheCardAndSurvivesIdleDiscard() async {

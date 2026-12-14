@@ -14,6 +14,7 @@ Aplikasi pelacak waktu & produktivitas karyawan (terinspirasi Traqq): tracker de
 | **Laporan** | Rentang tanggal & preset, filter anggota/proyek, total/tracked/manual/aktivitas/idle/penghasilan, grafik per hari & per proyek, ekspor CSV |
 | **Tim & proyek** | Peran owner/manager/member, tarif per jam, batas jam mingguan, nonaktifkan akun, proyek dengan warna/klien/arsip |
 | **Pengaturan** | Interval screenshot, level blur (Off / Ringan / Sedang / Kuat, dengan preview), timeout idle, tracking aplikasi/URL, persetujuan waktu manual, mata uang |
+| **Meeting** (opsional, LiveKit) | Video call ala Google Meet: share screen, webcam, mic, banyak peserta dalam satu room. Ringan karena pakai SFU (tiap peserta kirim 1 stream) + simulcast + hardware encode. Room per proyek atau ad-hoc. **Mac native** (di dalam app tracker, screen share via ScreenCaptureKit) dan **web** (dashboard, untuk Windows/OS lain) join room yang sama. Dibuka dari tombol "Start meeting" di tracker, menu **Meetings** di dashboard, atau tautan `workpulse://meet` |
 
 ## Menjalankan (Bun)
 
@@ -44,7 +45,7 @@ Test API terhadap MySQL (database sementara dibuat lalu dihapus): `TEST_DATABASE
 Variabel lingkungan server: `PORT`, `DATA_DIR`, `DB_FILE`, `DATABASE_URL`, `JWT_SECRET` (wajib di production), contoh:
 `JWT_SECRET=rahasia-panjang PORT=8080 bun run start`. Server juga tetap jalan di Node 22+: `node server/src/index.js`.
 
-`desktop/scripts/build-app.sh` menghasilkan `desktop/build/WorkPulse.app` (~1,2 MB). Salin ke `/Applications` untuk dipakai sehari-hari.
+`desktop/scripts/build-app.sh` menghasilkan `desktop/build/WorkPulse.app` (~49 MB sejak fitur meeting: framework WebRTC + LiveKit ikut dibundel). Salin ke `/Applications` untuk dipakai sehari-hari.
 Beri izin *Screen Recording* (screenshot) dan *Automation* (domain browser) saat diminta macOS. Sesi login disimpan di `~/Library/Application Support/WorkPulse` (izin file 600).
 
 ## Deploy ke server (154.26.139.37 — Docker di belakang Nginx)
@@ -79,6 +80,28 @@ bun run deploy                                  # publikasikan; aplikasi terpasa
 Versi ada di `desktop/VERSION`, nomor build di `desktop/BUILD_NUMBER` (dinaikkan otomatis oleh skrip rilis).
 **Kunci privat hilang = tidak bisa mengirim update lagi** ke aplikasi yang sudah terpasang (harus instal ulang manual).
 
+## Meeting video (LiveKit) — opsional
+
+Fitur meeting mati total kalau `LIVEKIT_*` tidak diisi (dashboard menyembunyikan menu, app desktop menyembunyikan tombol, `/api/meet/token` balas 503). Server **tidak pernah merelai media** — ia hanya menandatangani token join; audio/video/share mengalir langsung antara klien dan SFU lewat WebRTC.
+
+Cara mengaktifkan di server produksi:
+
+1. `.env` (`/opt/workpulse/.env`): kunci acak, URL publik, dan profil compose supaya `bun run deploy` ikut menjaga SFU tetap jalan:
+   ```bash
+   LIVEKIT_API_KEY=$(openssl rand -hex 12)
+   LIVEKIT_API_SECRET=$(openssl rand -hex 32)
+   LIVEKIT_URL=wss://workpulse.amanahworks.com
+   COMPOSE_PROFILES=meet
+   ```
+   `LIVEKIT_API_KEY`/`LIVEKIT_API_SECRET` dipakai app **dan** service `livekit` (lewat `LIVEKIT_KEYS`), jadi harus sama.
+2. Nginx: di vhost `workpulse.conf` yang sudah ada, tambahkan `location /rtc` yang mem-proxy WebSocket ke `127.0.0.1:7880` (klien LiveKit selalu menyambung ke `<URL>/rtc`). Dengan begitu tidak perlu subdomain, DNS, atau sertifikat baru, dan tetap jalan di belakang Cloudflare. Alternatif subdomain terpisah: `deploy/nginx/workpulse-meet.conf`.
+3. Firewall: **UDP 50000-50200** dan **TCP 7881** harus bisa dijangkau dari internet (jalur media WebRTC, langsung ke IP server, tidak lewat Nginx/Cloudflare).
+4. Jalankan SFU: `docker compose --profile meet up -d` (service `livekit`, `network_mode: host`).
+
+Lokal/dev: jalankan `livekit-server --dev` (key/secret `devkey`/`secret`) lalu set `LIVEKIT_URL=ws://localhost:7880 LIVEKIT_API_KEY=devkey LIVEKIT_API_SECRET=secret`.
+
+Klien: **web** (`web/`, paket `@livekit/components-react` + `livekit-client`, dimuat lazy jadi bundel utama tetap ramping) menyajikan halaman **Meetings**; **Mac native** (`desktop/`, paket `client-sdk-swift`) membuka jendela meeting dari tombol *Start meeting*. Keduanya join room yang sama (di-namespace per organisasi), jadi tim campuran Mac + Windows bisa rapat bareng.
+
 ## Pengujian
 
 ```bash
@@ -103,4 +126,4 @@ e2e/      Playwright
 
 Sensor memakai API sistem langsung: `CGEventSource` (waktu idle, 1 panggilan/detik), `NSWorkspace` (aplikasi aktif), `ScreenCaptureKit` (screenshot hanya 1× per interval). Hasil ukur saat timer berjalan: ±75–80 MB RAM, ±0,3% CPU, bundle 1,2 MB.
 
-Catatan: aplikasi desktop saat ini hanya untuk macOS. Untuk Windows perlu klien terpisah (mis. C#/.NET) yang memakai API server yang sama.
+Catatan: aplikasi desktop (tracker) saat ini hanya untuk macOS. Untuk Windows perlu klien terpisah (mis. C#/.NET) yang memakai API server yang sama. Khusus **meeting**, pengguna Windows/OS lain cukup pakai halaman **Meetings** di dashboard web (browser) — join room yang sama dengan pengguna Mac native.

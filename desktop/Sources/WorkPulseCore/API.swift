@@ -81,6 +81,18 @@ public final class APIClient: TrackerAPI, @unchecked Sendable {
         try decode(try await send("GET", "/tracker/config", body: nil), TrackerConfig.self)
     }
 
+    /// Whether this server offers meetings (and the SFU URL). Safe to call before showing the UI.
+    public func meetConfig() async throws -> MeetConfig {
+        try decode(try await send("GET", "/meet/config", body: nil), MeetConfig.self)
+    }
+
+    /// Requests a LiveKit join token for a project's standing room (`project`) or a named ad-hoc
+    /// room (`room`). The server namespaces the room to the caller's organization.
+    public func meetToken(project: String? = nil, room: String? = nil) async throws -> MeetGrant {
+        struct Body: Encodable { let project: String?; let room: String? }
+        return try decode(try await call("POST", "/meet/token", Body(project: project, room: room)), MeetGrant.self)
+    }
+
     public func putEntry(_ id: String, _ body: EntryBody) async throws {
         let safe = id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? id
         _ = try await call("PUT", "/tracker/entries/\(safe)", body)
