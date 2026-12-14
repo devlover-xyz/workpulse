@@ -1,9 +1,9 @@
 {
-  "build" : 16,
-  "notes" : "Meetings: video calls with screen share, webcam and mic, right from the tracker",
-  "publishedAt" : "2026-12-14T15:13:22.019Z",
-  "sha256" : "5d04df27134841682e87eb9b644319a88dde9c194f954c45be6069cadaf1a4aa",
-  "signature" : "DcL/mz7TIIo9j1z/Aw/m258BOrNh3/YNo49Yrl2bguhl9wzEghvLblCvBCkpeM7FP/i531CHdIKQkBe9KyVWCw==",
-  "url" : "https://workpulse.amanahworks.com/downloads/WorkPulse-1.4.0.zip",
-  "version" : "1.4.0"
+  "build" : 17,
+  "notes" : "Meetings: tidier Google-Meet-style layout with a presentation view and consistent icons",
+  "publishedAt" : "2026-12-14T15:36:55.093Z",
+  "sha256" : "3a8c222a3069740ef094656f15cbe919b6e1ae63ceab290597fab7c6f2bc516d",
+  "signature" : "lYTM3UZUajwzAgEbmbUVBH4Ruh8Y0HyhocS9JuiYXWOHaQT34Ob3ErDXu4xbjS/FGkLUInEFuFUYWLx2AETZDg==",
+  "url" : "https://workpulse.amanahworks.com/downloads/WorkPulse-1.4.1.zip",
+  "version" : "1.4.1"
 }

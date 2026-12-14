@@ -129,6 +129,7 @@ final class MeetModel: ObservableObject {
     /// One tile per camera, plus one per active screen share. `revision` drives recomputation.
     func tiles() -> [Tile] {
         _ = revision
+        if let demoTiles { return demoTiles }
         var out: [Tile] = []
         func add(_ p: Participant, local: Bool) {
             let name = local ? "You" : (p.name ?? p.identity?.stringValue ?? "Guest")
@@ -136,7 +137,7 @@ final class MeetModel: ObservableObject {
             out.append(Tile(id: "\(idBase)#cam", name: name, isLocal: local, isScreen: false,
                             speaking: p.isSpeaking, micOn: p.isMicrophoneEnabled(), track: p.firstCameraVideoTrack))
             if let screen = p.firstScreenShareVideoTrack {
-                out.append(Tile(id: "\(idBase)#screen", name: "\(name) · screen", isLocal: local, isScreen: true,
+                out.append(Tile(id: "\(idBase)#screen", name: name, isLocal: local, isScreen: true,
                                 speaking: false, micOn: true, track: screen))
             }
         }
@@ -147,7 +148,10 @@ final class MeetModel: ObservableObject {
         return out
     }
 
-    var participantCount: Int { room.remoteParticipants.count + 1 }
+    var participantCount: Int { demoTiles.map { $0.filter { !$0.isScreen }.count } ?? room.remoteParticipants.count + 1 }
+
+    /// Fixed tiles instead of the live room: used to render layout snapshots (WP_MEET_SNAPSHOT).
+    var demoTiles: [Tile]?
 }
 
 /// Bridges LiveKit's `@objc` multicast delegate to a single `onChange` callback. Every relevant

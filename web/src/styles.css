@@ -402,20 +402,73 @@ input:focus, select:focus, textarea:focus, .btn:focus-visible { outline: 2px sol
 a.btn { display: inline-block; text-decoration: none; }
 a.btn:hover { text-decoration: none; }
 
-/* Meetings */
-.meet-lobby h3, .card + .card { margin-top: 0; }
-.meet-lobby + .card { margin-top: 16px; }
-.meet-lobby h3 { margin: 0 0 2px; }
-.meet-adhoc { display: flex; gap: 10px; margin-top: 12px; }
-.meet-adhoc input { flex: 1; min-width: 0; }
-.meet-rooms { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; margin-top: 12px; }
-.meet-room-card { display: flex; align-items: center; gap: 10px; text-align: left; font: inherit; cursor: pointer;
-  background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; color: var(--text); }
-.meet-room-card:hover { border-color: var(--brand); background: var(--brand-soft); }
-.meet-room-card:disabled { opacity: .6; cursor: wait; }
-.meet-room-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
-.meet-room-name { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.meet-room-go { color: var(--muted); font-size: 12px; flex: none; }
-/* The live conference fills the content area; LiveKit paints its own dark theme inside. */
-.meet-live { height: calc(100vh - 76px); border-radius: var(--radius); overflow: hidden; }
-@media (max-width: 720px) { .meet-live { height: calc(100vh - 32px); } }
+/* Meetings — lobby (inside the dashboard) */
+.gm-lobby { display: flex; flex-direction: column; gap: 18px; max-width: 760px; }
+.gm-lobby h3 { margin: 0 0 2px; }
+.gm-new { display: flex; gap: 10px; margin-top: 12px; }
+.gm-new input { flex: 1; min-width: 0; height: 40px; }
+.gm-join { display: inline-flex; align-items: center; gap: 8px; height: 40px; white-space: nowrap; }
+.gm-rooms { display: flex; flex-direction: column; margin-top: 10px; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+.gm-room-row { display: flex; align-items: center; gap: 12px; height: 48px; padding: 0 14px; font: inherit; text-align: left; cursor: pointer;
+  background: var(--card); color: var(--text); border: 0; border-bottom: 1px solid var(--border); }
+.gm-room-row:last-child { border-bottom: 0; }
+.gm-room-row:hover { background: var(--gray-soft); }
+.gm-room-row:disabled { opacity: .6; cursor: wait; }
+.gm-room-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.gm-room-name { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gm-room-go { display: inline-flex; align-items: center; gap: 6px; color: var(--brand); font-size: 13px; font-weight: 600; flex: none; }
+
+/* Meetings — the call, full window, Google-Meet layout. Same palette as the macOS app (MeetTheme). */
+.gm { position: fixed; inset: 0; z-index: 50; background: #202124; color: #e8eaed; font: 14px/1.4 Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+.gm-room { height: 100%; display: flex; flex-direction: column; }
+.gm-main { flex: 1; min-height: 0; display: flex; gap: 16px; padding: 16px 16px 0; }
+.gm-stage { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.gm-grid { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; align-content: center; }
+.gm-tile { position: relative; background: #3c4043; border-radius: 12px; overflow: hidden; display: flex; align-items: center; justify-content: center;
+  box-shadow: inset 0 0 0 2px transparent; }
+.gm-tile video, .gm-present-screen video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.gm-tile video.mirror { transform: scaleX(-1); }
+.gm-tile.speaking::after { content: ""; position: absolute; inset: 0; border-radius: 12px; box-shadow: inset 0 0 0 2px #8ab4f8; pointer-events: none; }
+.gm-avatar { width: 30%; max-width: 120px; min-width: 40px; aspect-ratio: 1; border-radius: 50%; background: #5f6368; color: #e8eaed;
+  display: flex; align-items: center; justify-content: center; font-size: clamp(18px, 4vw, 48px); font-weight: 500; }
+.gm-label { position: absolute; left: 12px; bottom: 10px; max-width: calc(100% - 24px); display: flex; align-items: center; gap: 6px;
+  font-size: 13px; font-weight: 500; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gm-muted { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; background: #ea4335; color: #fff; flex: none; }
+.gm-present { flex: 1; min-width: 0; display: flex; gap: 12px; }
+.gm-present-screen { position: relative; flex: 1; min-width: 0; background: #000; border-radius: 12px; overflow: hidden; }
+.gm-present-screen video { object-fit: contain; }
+.gm-strip { width: 220px; flex: none; display: flex; flex-direction: column; gap: 12px; overflow-y: auto; }
+.gm-strip .gm-tile { width: 100%; aspect-ratio: 16 / 9; flex: none; }
+.gm-side { width: 340px; flex: none; background: #fff; color: #202124; border-radius: 12px; overflow: hidden; display: flex; flex-direction: column; }
+.gm-side-head { padding: 16px 20px 8px; font-size: 16px; font-weight: 500; color: #e8eaed; background: #2d2e30; }
+.gm-side .lk-chat { flex: 1; min-height: 0; width: 100%; height: auto; border: 0; background: #2d2e30; display: flex; flex-direction: column; }
+.gm-side .lk-chat-messages { flex: 1; min-height: 0; }
+.gm-side .lk-chat-header { display: none; }
+.gm-error { margin: 8px 16px 0; padding: 8px 12px; border-radius: 8px; background: #5c2b29; color: #f6aea9; font-size: 13px; }
+.gm-bar { height: 80px; flex: none; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: 0 20px; }
+.gm-bar-left { display: flex; align-items: center; min-width: 0; font-size: 15px; font-weight: 500; white-space: nowrap; }
+.gm-sep { margin: 0 10px; color: #9aa0a6; }
+.gm-title { overflow: hidden; text-overflow: ellipsis; }
+.gm-bar-center { display: flex; align-items: center; gap: 12px; }
+.gm-bar-right { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.gm-count { display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; color: #e8eaed; font-size: 14px; }
+.gm-btn { width: 48px; height: 48px; border-radius: 50%; border: 0; cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+  background: #3c4043; color: #e8eaed; transition: background .12s; }
+.gm-btn:hover { background: #4a4e51; }
+.gm-btn:focus-visible { outline: 2px solid #8ab4f8; outline-offset: 2px; }
+.gm-btn.off { background: #ea4335; color: #fff; }
+.gm-btn.off:hover { background: #ee5a4d; }
+.gm-btn.active { background: #8ab4f8; color: #202124; }
+.gm-btn.active:hover { background: #a1c2fa; }
+.gm-btn.gm-hangup { width: 64px; border-radius: 24px; background: #ea4335; color: #fff; }
+.gm-btn.gm-hangup:hover { background: #ee5a4d; }
+.gm-btn.gm-flat { background: transparent; }
+.gm-btn.gm-flat:hover { background: #3c4043; }
+.gm-btn.gm-flat.active { background: transparent; color: #8ab4f8; }
+@media (max-width: 720px) {
+  .gm-bar { grid-template-columns: auto 1fr; height: 72px; padding: 0 10px; }
+  .gm-bar-left { display: none; }
+  .gm-bar-center { gap: 8px; }
+  .gm-strip { width: 120px; }
+  .gm-side { position: absolute; inset: 8px 8px 80px; width: auto; z-index: 2; }
+}

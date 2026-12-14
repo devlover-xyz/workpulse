@@ -1,11 +1,30 @@
+import AppKit
 import LiveKit
 import SwiftUI
 import WorkPulseCore
 
-/// The meeting window: a lobby to pick a room, then the live video grid with a control bar.
+/// The meeting palette: Google Meet's dark stage. The web dashboard uses the same values
+/// (web/src/styles.css, `.gm-*`), so the call looks the same on both clients.
+enum MeetTheme {
+    static let stage = Color(hex: "#202124")
+    static let tile = Color(hex: "#3C4043")
+    static let tileHover = Color(hex: "#4A4E51")
+    static let avatar = Color(hex: "#5F6368")
+    static let panel = Color(hex: "#2D2E30")
+    static let text = Color(hex: "#E8EAED")
+    static let muted = Color(hex: "#9AA0A6")
+    static let red = Color(hex: "#EA4335")
+    static let blue = Color(hex: "#8AB4F8")
+    static let gap: CGFloat = 12
+}
+
+/// The meeting window, laid out like Google Meet: a lobby to pick a room, then a stage of tiles
+/// that always fits the window (or a presentation view while someone shares a screen) above one
+/// control bar. Mirrors web/src/pages/Meet.jsx.
 struct MeetView: View {
     @EnvironmentObject var app: AppModel
     @ObservedObject var meet: MeetModel
+    @State private var roomName = ""
 
     var body: some View {
         Group {
@@ -15,90 +34,101 @@ struct MeetView: View {
             case .inCall: call
             }
         }
-        .frame(minWidth: 680, minHeight: 460)
-        .foregroundStyle(Theme.text)
-        .background(Theme.bg)
+        .frame(minWidth: 720, minHeight: 480)
+        .foregroundStyle(MeetTheme.text)
+        .background(MeetTheme.stage)
         .environment(\.colorScheme, .dark)
     }
 
     // MARK: Lobby
 
+    private var trimmedRoom: String {
+        let name = roomName.trimmingCharacters(in: .whitespaces)
+        return name.isEmpty ? "general" : name
+    }
+
     private var lobby: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Meetings").font(.system(size: 22, weight: .bold))
+                    Text("Meetings").font(.system(size: 24, weight: .semibold))
                     Text("Video calls with screen share, webcam and mic — for your team on any device.")
-                        .font(.system(size: 13)).foregroundStyle(Theme.textMuted)
+                        .font(.system(size: 13)).foregroundStyle(MeetTheme.muted)
                 }
 
-                if let error = meet.error {
-                    Notice(title: "Couldn't join", message: error, tint: Theme.danger, background: Theme.dangerBg, border: Theme.dangerBorder)
-                }
+                if let error = meet.error { errorBanner(error) }
 
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("Start an instant meeting").font(.system(size: 15, weight: .semibold))
+                card(title: "New meeting", subtitle: "Name the room, then share the name with your teammates.") {
                     HStack(spacing: 10) {
-                        TextField("", text: $roomName, prompt: Text("e.g. Daily standup"))
+                        TextField("", text: $roomName, prompt: Text("e.g. Daily standup").foregroundStyle(MeetTheme.muted))
                             .textFieldStyle(.plain).font(.system(size: 14))
                             .padding(.horizontal, 12).frame(height: 40)
-                            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 10))
-                            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.borderStrong))
+                            .background(MeetTheme.stage, in: RoundedRectangle(cornerRadius: 8))
+                            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(MeetTheme.avatar))
                             .onSubmit { meet.join(room: trimmedRoom) }
                             .accessibilityLabel("Room name")
-                        Button("Start / Join") { meet.join(room: trimmedRoom) }
-                            .buttonStyle(FilledButtonStyle(height: 40, fontSize: 14))
-                            .fixedSize()
+                        Button { meet.join(room: trimmedRoom) } label: {
+                            HStack(spacing: 8) {
+                                MeetIcon(glyph: .camera, size: 18)
+                                Text("Start / Join").font(.system(size: 14, weight: .semibold))
+                            }
+                            .foregroundStyle(MeetTheme.stage)
+                            .padding(.horizontal, 16).frame(height: 40)
+                            .background(MeetTheme.blue, in: RoundedRectangle(cornerRadius: 8))
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
                     }
                 }
-                .padding(16)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Theme.surface, in: RoundedRectangle(cornerRadius: 14))
-                .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.border))
 
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("Project rooms").font(.system(size: 15, weight: .semibold))
+                card(title: "Project rooms", subtitle: "Each project has a standing room — anyone on the team can hop in.") {
                     if app.projects.isEmpty {
-                        Text("No projects yet.").font(.system(size: 13)).foregroundStyle(Theme.textMuted)
+                        Text("No projects yet.").font(.system(size: 13)).foregroundStyle(MeetTheme.muted)
                     } else {
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 200), spacing: 10)], spacing: 10) {
-                            ForEach(app.projects) { p in
-                                Button { meet.join(project: p.id) } label: {
-                                    HStack(spacing: 10) {
-                                        Circle().fill(Color(hex: p.color) ).frame(width: 10, height: 10)
-                                        Text(p.name).font(.system(size: 14, weight: .semibold)).lineLimit(1)
-                                        Spacer(minLength: 6)
-                                        Text("Join →").font(.system(size: 12)).foregroundStyle(Theme.textMuted)
-                                    }
-                                    .padding(.horizontal, 14).frame(height: 48)
-                                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: 10))
-                                    .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.borderStrong))
-                                    .contentShape(Rectangle())
-                                }
-                                .buttonStyle(.plain)
+                        VStack(spacing: 0) {
+                            ForEach(Array(app.projects.enumerated()), id: \.element.id) { index, project in
+                                if index > 0 { Rectangle().fill(MeetTheme.tile).frame(height: 1) }
+                                RoomRow(project: project) { meet.join(project: project.id) }
                             }
                         }
+                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(MeetTheme.tile))
                     }
                 }
-                .padding(16)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Theme.surface, in: RoundedRectangle(cornerRadius: 14))
-                .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.border))
             }
-            .padding(24)
+            .frame(maxWidth: 640, alignment: .leading)
+            .padding(28)
+            .frame(maxWidth: .infinity)
         }
     }
 
-    @State private var roomName = ""
-    private var trimmedRoom: String { roomName.trimmingCharacters(in: .whitespaces).isEmpty ? "general" : roomName.trimmingCharacters(in: .whitespaces) }
+    private func card<Content: View>(title: String, subtitle: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.system(size: 16, weight: .semibold))
+                Text(subtitle).font(.system(size: 12)).foregroundStyle(MeetTheme.muted)
+            }
+            content()
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(MeetTheme.panel, in: RoundedRectangle(cornerRadius: 12))
+    }
+
+    private func errorBanner(_ message: String) -> some View {
+        Text(message).font(.system(size: 13)).foregroundStyle(Color(hex: "#F6AEA9"))
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 12).padding(.vertical, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color(hex: "#5C2B29"), in: RoundedRectangle(cornerRadius: 8))
+    }
 
     // MARK: Connecting
 
     private var connecting: some View {
         VStack(spacing: 14) {
             ProgressView().controlSize(.large)
-            Text("Connecting…").font(.system(size: 14)).foregroundStyle(Theme.textMuted)
-            Button("Cancel") { meet.leave() }.buttonStyle(LinkButtonStyle(color: Theme.textMuted))
+            Text("Joining…").font(.system(size: 14)).foregroundStyle(MeetTheme.muted)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -106,117 +136,250 @@ struct MeetView: View {
     // MARK: In call
 
     private var call: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                Text(meet.title).font(.system(size: 14, weight: .semibold)).lineLimit(1)
-                Text("· \(meet.participantCount) in call").font(.system(size: 12)).foregroundStyle(Theme.textMuted)
-                Spacer()
-            }
-            .padding(.horizontal, 16).frame(height: 44)
-
-            grid.frame(maxWidth: .infinity, maxHeight: .infinity)
-
-            controlBar
-        }
-    }
-
-    private var grid: some View {
         let tiles = meet.tiles()
-        let cols = max(1, Int(ceil(Double(tiles.count).squareRoot())))
-        return ScrollView {
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: cols), spacing: 10) {
-                ForEach(tiles) { TileView(tile: $0) }
+        let cameras = tiles.filter { !$0.isScreen }
+        return VStack(spacing: 0) {
+            Group {
+                if let screen = tiles.first(where: { $0.isScreen }) {
+                    presentation(screen: screen, cameras: cameras)
+                } else {
+                    MeetGrid(tiles: cameras)
+                }
             }
-            .padding(16)
+            .padding(EdgeInsets(top: 16, leading: 16, bottom: 0, trailing: 16))
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            if let error = meet.error { errorBanner(error).padding(.horizontal, 16).padding(.top, 8) }
+            bar
         }
     }
 
-    private var controlBar: some View {
-        HStack(spacing: 12) {
-            ControlButton(on: meet.micOn, onIcon: "mic.fill", offIcon: "mic.slash.fill", label: "Mic", busy: meet.busyMic) { meet.toggleMic() }
-            ControlButton(on: meet.cameraOn, onIcon: "video.fill", offIcon: "video.slash.fill", label: "Camera", busy: meet.busyCamera) { meet.toggleCamera() }
-            ControlButton(on: meet.screenOn, onIcon: "rectangle.on.rectangle.fill", offIcon: "rectangle.on.rectangle", label: "Share", busy: meet.busyScreen, activeTint: Theme.green) { meet.toggleScreen() }
-            Button { meet.leave() } label: {
-                HStack(spacing: 8) { Image(systemName: "phone.down.fill"); Text("Leave") }
+    /// Someone is presenting: the screen takes the stage, people move to a strip on the right.
+    private func presentation(screen: MeetModel.Tile, cameras: [MeetModel.Tile]) -> some View {
+        HStack(spacing: MeetTheme.gap) {
+            ZStack(alignment: .bottomLeading) {
+                RoundedRectangle(cornerRadius: 12).fill(.black)
+                if let track = screen.track {
+                    SwiftUIVideoView(track, layoutMode: .fit, mirrorMode: .off)
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                }
+                TileLabel(text: screen.isLocal ? "You are presenting" : "\(screen.name) is presenting", micOff: false)
             }
-            .buttonStyle(FilledButtonStyle(background: Theme.danger, foreground: Theme.bg, height: 44, fontSize: 14))
-            .fixedSize()
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: MeetTheme.gap) {
+                    ForEach(cameras) { MeetTile(tile: $0).frame(width: 220, height: 220 * 9 / 16) }
+                }
+            }
+            .frame(width: 220)
         }
-        .padding(.horizontal, 16).padding(.vertical, 12)
-        .frame(maxWidth: .infinity)
-        .background(Theme.surface)
-        .overlay(alignment: .top) { Rectangle().fill(Theme.border).frame(height: 1) }
+    }
+
+    private var bar: some View {
+        ZStack {
+            HStack(spacing: 0) {
+                TimelineView(.periodic(from: .now, by: 15)) { context in
+                    Text(context.date.formatted(date: .omitted, time: .shortened))
+                }
+                Text("|").foregroundStyle(MeetTheme.muted).padding(.horizontal, 10)
+                Text(meet.title).lineLimit(1)
+                Spacer(minLength: 280) // keeps the title clear of the centred buttons
+                HStack(spacing: 6) {
+                    MeetIcon(glyph: .people, size: 20)
+                    Text("\(meet.participantCount)")
+                }
+                .help("\(meet.participantCount) in call")
+            }
+            .font(.system(size: 15, weight: .medium))
+
+            HStack(spacing: 12) {
+                BarButton(glyph: meet.micOn ? .mic : .micOff, style: meet.micOn ? .normal : .off, busy: meet.busyMic,
+                          label: meet.micOn ? "Turn off microphone" : "Turn on microphone") { meet.toggleMic() }
+                BarButton(glyph: meet.cameraOn ? .camera : .cameraOff, style: meet.cameraOn ? .normal : .off, busy: meet.busyCamera,
+                          label: meet.cameraOn ? "Turn off camera" : "Turn on camera") { meet.toggleCamera() }
+                BarButton(glyph: .present, style: meet.screenOn ? .active : .normal, busy: meet.busyScreen,
+                          label: meet.screenOn ? "Stop presenting" : "Present now") { meet.toggleScreen() }
+                BarButton(glyph: .hangup, style: .hangup, label: "Leave call") { meet.leave() }
+            }
+        }
+        .padding(.horizontal, 20)
+        .frame(height: 80)
     }
 }
 
-/// A round control-bar button whose colour reflects on/off.
-private struct ControlButton: View {
-    let on: Bool
-    let onIcon: String
-    let offIcon: String
-    let label: String
+/// Tiles laid out as large as possible at 16:9 without scrolling (same maths as the web client).
+private struct MeetGrid: View {
+    let tiles: [MeetModel.Tile]
+
+    static func fit(count: Int, in size: CGSize) -> (cols: Int, width: CGFloat) {
+        var best = (cols: 1, width: CGFloat(0))
+        for cols in 1...max(count, 1) {
+            let rows = Int(ceil(Double(count) / Double(cols)))
+            let byWidth = (size.width - MeetTheme.gap * CGFloat(cols - 1)) / CGFloat(cols)
+            let byHeight = (size.height - MeetTheme.gap * CGFloat(rows - 1)) / CGFloat(rows) * 16 / 9
+            let width = min(byWidth, byHeight)
+            if width > best.width { best = (cols, width) }
+        }
+        return best
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            let layout = Self.fit(count: tiles.count, in: geo.size)
+            let rows = stride(from: 0, to: tiles.count, by: layout.cols).map { Array(tiles[$0..<min($0 + layout.cols, tiles.count)]) }
+            VStack(spacing: MeetTheme.gap) {
+                ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                    HStack(spacing: MeetTheme.gap) {
+                        ForEach(row) { MeetTile(tile: $0).frame(width: max(layout.width, 0), height: max(layout.width * 9 / 16, 0)) }
+                    }
+                }
+            }
+            .frame(width: geo.size.width, height: geo.size.height)
+        }
+    }
+}
+
+/// One participant: live video when the camera is on, otherwise their initial.
+private struct MeetTile: View {
+    let tile: MeetModel.Tile
+
+    var body: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .bottomLeading) {
+                RoundedRectangle(cornerRadius: 12).fill(MeetTheme.tile)
+                if let track = tile.track {
+                    SwiftUIVideoView(track, layoutMode: .fill, mirrorMode: tile.isLocal ? .mirror : .off)
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                } else {
+                    let side = min(max(geo.size.height * 0.36, 40), 120)
+                    Text(String(tile.name.prefix(1)).uppercased())
+                        .font(.system(size: side * 0.45, weight: .medium))
+                        .frame(width: side, height: side)
+                        .background(MeetTheme.avatar, in: Circle())
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+                TileLabel(text: tile.isLocal ? "You" : tile.name, micOff: !tile.micOn)
+            }
+            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(tile.speaking ? MeetTheme.blue : .clear, lineWidth: 2))
+        }
+    }
+}
+
+private struct TileLabel: View {
+    let text: String
+    let micOff: Bool
+
+    var body: some View {
+        HStack(spacing: 6) {
+            if micOff {
+                MeetIcon(glyph: .micOff, size: 14).foregroundStyle(.white)
+                    .frame(width: 22, height: 22).background(MeetTheme.red, in: Circle())
+            }
+            Text(text).font(.system(size: 13, weight: .medium)).foregroundStyle(.white).lineLimit(1)
+                .shadow(color: .black.opacity(0.6), radius: 1, y: 1)
+        }
+        .padding(.leading, 12).padding(.bottom, 10).padding(.trailing, 12)
+    }
+}
+
+/// A round control-bar button. `off` = red (mic/camera muted), `active` = blue (presenting).
+private struct BarButton: View {
+    enum Style { case normal, off, active, hangup }
+    let glyph: MeetGlyph
+    var style: Style = .normal
     var busy = false
-    var activeTint: Color? = nil
+    let label: String
+    let action: () -> Void
+    @State private var hovering = false
+
+    private var background: Color {
+        switch style {
+        case .normal: hovering ? MeetTheme.tileHover : MeetTheme.tile
+        case .off, .hangup: MeetTheme.red
+        case .active: MeetTheme.blue
+        }
+    }
+
+    var body: some View {
+        Button(action: action) {
+            ZStack {
+                if busy { ProgressView().controlSize(.small) } else { MeetIcon(glyph: glyph) }
+            }
+            .foregroundStyle(style == .active ? MeetTheme.stage : (style == .normal ? MeetTheme.text : .white))
+            .frame(width: style == .hangup ? 64 : 48, height: 48)
+            .background(background, in: Capsule())
+            .brightness(hovering && style != .normal ? 0.06 : 0)
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .help(label)
+        .accessibilityLabel(label)
+    }
+}
+
+private struct RoomRow: View {
+    let project: Project
     let action: () -> Void
     @State private var hovering = false
 
     var body: some View {
         Button(action: action) {
-            VStack(spacing: 4) {
-                ZStack {
-                    Circle().fill(background).frame(width: 48, height: 48)
-                    if busy { ProgressView().controlSize(.small) }
-                    else { Image(systemName: on ? onIcon : offIcon).font(.system(size: 17, weight: .medium)).foregroundStyle(on ? foreground : Theme.danger) }
+            HStack(spacing: 12) {
+                Circle().fill(Color(hex: project.color)).frame(width: 10, height: 10)
+                Text(project.name).font(.system(size: 14, weight: .semibold)).lineLimit(1)
+                Spacer(minLength: 8)
+                HStack(spacing: 6) {
+                    MeetIcon(glyph: .camera, size: 16)
+                    Text("Join").font(.system(size: 13, weight: .semibold))
                 }
-                Text(label).font(.system(size: 11)).foregroundStyle(Theme.textMuted)
+                .foregroundStyle(MeetTheme.blue)
             }
-            .brightness(hovering ? 0.05 : 0)
+            .padding(.horizontal, 14).frame(height: 48)
+            .background(hovering ? MeetTheme.tile : MeetTheme.stage)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
-        .accessibilityLabel("\(label) \(on ? "on" : "off")")
     }
-
-    private var background: Color { on ? (activeTint ?? Theme.surfaceRaised) : Theme.dangerBg }
-    private var foreground: Color { activeTint != nil ? Theme.bg : Theme.text }
 }
 
-/// One participant tile: live video when available, otherwise an avatar.
-private struct TileView: View {
-    let tile: MeetModel.Tile
-
-    var body: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 12).fill(Theme.surfaceRaised)
-            if let track = tile.track {
-                SwiftUIVideoView(track, layoutMode: tile.isScreen ? .fit : .fill,
-                                 mirrorMode: tile.isLocal && !tile.isScreen ? .mirror : .auto)
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
-            } else {
-                Text(String(tile.name.prefix(1)).uppercased())
-                    .font(.system(size: 30, weight: .bold)).foregroundStyle(Theme.avatarFg)
-                    .frame(width: 72, height: 72)
-                    .background(Theme.avatarBg, in: Circle())
-            }
-            VStack {
-                Spacer()
-                HStack(spacing: 6) {
-                    if !tile.isScreen && !tile.micOn {
-                        Image(systemName: "mic.slash.fill").font(.system(size: 10)).foregroundStyle(Theme.danger)
-                    }
-                    Text(tile.name).font(.system(size: 12, weight: .medium)).lineLimit(1)
-                    Spacer()
-                }
-                .padding(.horizontal, 10).padding(.vertical, 6)
-                .background(.black.opacity(0.45))
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 12))
+/// `WP_MEET_SNAPSHOT=<folder>` renders the meeting screens with sample people to PNG files and
+/// quits, so the layout can be reviewed without a server, a camera or a second participant.
+@MainActor
+enum MeetSnapshot {
+    static func run(into folder: String, app: AppModel) {
+        app.projects = [Project(id: "p1", name: "General", color: "#4F46E5"),
+                        Project(id: "p2", name: "Mobile app", color: "#EA580C"),
+                        Project(id: "p3", name: "Website redesign", color: "#16A34A")]
+        func person(_ name: String, local: Bool = false, mic: Bool = true, speaking: Bool = false, screen: Bool = false) -> MeetModel.Tile {
+            .init(id: name + (screen ? "#screen" : ""), name: name, isLocal: local, isScreen: screen, speaking: speaking, micOn: mic, track: nil)
         }
-        .overlay(
-            RoundedRectangle(cornerRadius: 12)
-                .strokeBorder(tile.speaking ? Theme.green : Theme.border, lineWidth: tile.speaking ? 2 : 1)
-        )
-        .aspectRatio(16.0 / 10.0, contentMode: .fit)
+        let people = [person("Olivia", local: true), person("Budi Santoso", speaking: true), person("Citra Dewi", mic: false)]
+        let states: [(String, (MeetModel) -> Void)] = [
+            ("mac-1-lobby", { _ in }),
+            ("mac-2-grid", { $0.demoTiles = people; $0.title = "Daily standup"; $0.micOn = true; $0.phase = .inCall }),
+            ("mac-3-present", { $0.demoTiles = people + [person("Budi Santoso", screen: true)]; $0.title = "Daily standup"; $0.cameraOn = true; $0.phase = .inCall }),
+        ]
+        var windows: [NSWindow] = []
+        for (index, state) in states.enumerated() {
+            let meet = MeetModel { _, _ in throw APIError(status: 0, message: "snapshot") }
+            state.1(meet)
+            let frame = NSRect(x: 0, y: 0, width: 960, height: 620)
+            let host = NSHostingView(rootView: MeetView(meet: meet).environmentObject(app))
+            host.frame = frame
+            let window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
+            window.contentView = host
+            windows.append(window)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                host.layoutSubtreeIfNeeded()
+                if let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
+                    host.cacheDisplay(in: host.bounds, to: rep)
+                    try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: folder).appendingPathComponent("\(state.0).png"))
+                }
+                if index == states.count - 1 { _ = windows; exit(0) }
+            }
+        }
     }
 }

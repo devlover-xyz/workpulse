@@ -36,6 +36,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory) // menu bar app: no Dock icon
+        // Developer aid: render the meeting screens to PNG files and quit (see MeetSnapshot).
+        if let folder = ProcessInfo.processInfo.environment["WP_MEET_SNAPSHOT"] {
+            MeetSnapshot.run(into: folder, app: model)
+            return
+        }
         // The idle window follows the tracker state: it appears when the timer goes idle and goes
         // away as soon as the question is answered (here or in the popover). `$state` fires just
         // before the new value is stored, so act on the next main-queue turn, when the view has it.
