@@ -152,6 +152,12 @@ struct MeetView: View {
             if let error = meet.error { errorBanner(error).padding(.horizontal, 16).padding(.top, 8) }
             bar
         }
+        .overlay(alignment: .bottomTrailing) {
+            if meet.showSettings { MeetSettingsPanel(meet: meet).padding(.trailing, 16).padding(.bottom, 84) }
+        }
+        .overlay {
+            if let sources = meet.screenSources { ScreenPicker(meet: meet, sources: sources) }
+        }
     }
 
     /// Someone is presenting: the screen takes the stage, people move to a strip on the right.
@@ -190,6 +196,11 @@ struct MeetView: View {
                     Text("\(meet.participantCount)")
                 }
                 .help("\(meet.participantCount) in call")
+                BarButton(glyph: .settings, style: meet.showSettings ? .flatActive : .flat, label: "Settings") {
+                    if !meet.showSettings { meet.refreshDevices() }
+                    meet.showSettings.toggle()
+                }
+                .padding(.leading, 8)
             }
             .font(.system(size: 15, weight: .medium))
 
@@ -285,7 +296,7 @@ private struct TileLabel: View {
 
 /// A round control-bar button. `off` = red (mic/camera muted), `active` = blue (presenting).
 private struct BarButton: View {
-    enum Style { case normal, off, active, hangup }
+    enum Style { case normal, off, active, hangup, flat, flatActive }
     let glyph: MeetGlyph
     var style: Style = .normal
     var busy = false
@@ -298,24 +309,147 @@ private struct BarButton: View {
         case .normal: hovering ? MeetTheme.tileHover : MeetTheme.tile
         case .off, .hangup: MeetTheme.red
         case .active: MeetTheme.blue
+        case .flat, .flatActive: hovering ? MeetTheme.tile : .clear
+        }
+    }
+
+    private var foreground: Color {
+        switch style {
+        case .normal, .flat: MeetTheme.text
+        case .active: MeetTheme.stage
+        case .flatActive: MeetTheme.blue
+        case .off, .hangup: .white
         }
     }
 
     var body: some View {
         Button(action: action) {
             ZStack {
-                if busy { ProgressView().controlSize(.small) } else { MeetIcon(glyph: glyph) }
+                if busy { ProgressView().controlSize(.small) } else { MeetIcon(glyph: glyph, size: style == .flat || style == .flatActive ? 20 : 24) }
             }
-            .foregroundStyle(style == .active ? MeetTheme.stage : (style == .normal ? MeetTheme.text : .white))
+            .foregroundStyle(foreground)
             .frame(width: style == .hangup ? 64 : 48, height: 48)
             .background(background, in: Capsule())
-            .brightness(hovering && style != .normal ? 0.06 : 0)
+            .brightness(hovering && [.off, .hangup, .active].contains(style) ? 0.06 : 0)
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
         .help(label)
         .accessibilityLabel(label)
+    }
+}
+
+/// Microphone, camera and quality choices, opened from the gear in the control bar.
+private struct MeetSettingsPanel: View {
+    @ObservedObject var meet: MeetModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text("Settings").font(.system(size: 16, weight: .semibold))
+                Spacer()
+                Button("Done") { meet.showSettings = false }
+                    .buttonStyle(.plain).font(.system(size: 13, weight: .semibold)).foregroundStyle(MeetTheme.blue)
+            }
+            field("Microphone") {
+                Picker("Microphone", selection: $meet.micID) {
+                    Text("System default").tag("")
+                    ForEach(meet.mics) { Text($0.name).tag($0.id) }
+                }
+            }
+            field("Camera") {
+                Picker("Camera", selection: $meet.cameraID) {
+                    Text("System default").tag("")
+                    ForEach(meet.cameras) { Text($0.name).tag($0.id) }
+                }
+            }
+            field("Camera quality") {
+                Picker("Camera quality", selection: $meet.cameraQuality) {
+                    ForEach(MeetModel.CameraQuality.allCases) { Text($0.label).tag($0) }
+                }
+            }
+            field("Screen share quality") {
+                Picker("Screen share quality", selection: $meet.screenQuality) {
+                    ForEach(MeetModel.ScreenQuality.allCases) { Text($0.label).tag($0) }
+                }
+            }
+            Text("Screen share quality applies the next time you present. You choose the screen or window when you press Present.")
+                .font(.system(size: 11)).foregroundStyle(MeetTheme.muted).fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(18)
+        .frame(width: 340)
+        .background(MeetTheme.panel, in: RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(MeetTheme.tile))
+        .shadow(color: .black.opacity(0.4), radius: 16, y: 6)
+    }
+
+    private func field<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(title).font(.system(size: 12, weight: .medium)).foregroundStyle(MeetTheme.muted)
+            content().labelsHidden().pickerStyle(.menu).frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+/// "Choose what to share": every display, then every open window.
+private struct ScreenPicker: View {
+    @ObservedObject var meet: MeetModel
+    let sources: [MeetModel.ScreenSource]
+
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.55).onTapGesture { meet.screenSources = nil }
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Choose what to share").font(.system(size: 16, weight: .semibold))
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 4) {
+                        section("Entire screen", sources.filter(\.isDisplay))
+                        section("Window", sources.filter { !$0.isDisplay })
+                    }
+                }
+                .frame(height: min(320, CGFloat(sources.count) * 40 + 60)) // as tall as the list, up to a scroll
+                HStack {
+                    Text("Quality: \(meet.screenQuality.label)").font(.system(size: 11)).foregroundStyle(MeetTheme.muted)
+                    Spacer()
+                    Button("Cancel") { meet.screenSources = nil }
+                        .buttonStyle(.plain).font(.system(size: 13, weight: .semibold)).foregroundStyle(MeetTheme.blue)
+                }
+            }
+            .padding(18)
+            .frame(width: 440)
+            .background(MeetTheme.panel, in: RoundedRectangle(cornerRadius: 12))
+            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(MeetTheme.tile))
+        }
+    }
+
+    @ViewBuilder private func section(_ title: String, _ items: [MeetModel.ScreenSource]) -> some View {
+        if !items.isEmpty {
+            Text(title).font(.system(size: 12, weight: .medium)).foregroundStyle(MeetTheme.muted).padding(.top, 6)
+            ForEach(items) { item in SourceRow(item: item) { meet.present(item) } }
+        }
+    }
+}
+
+private struct SourceRow: View {
+    let item: MeetModel.ScreenSource
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                MeetIcon(glyph: .present, size: 18).foregroundStyle(MeetTheme.blue)
+                Text(item.name).font(.system(size: 13, weight: .medium)).lineLimit(1)
+                Spacer(minLength: 8)
+                Text(item.detail).font(.system(size: 12)).foregroundStyle(MeetTheme.muted).lineLimit(1)
+            }
+            .padding(.horizontal, 10).frame(height: 36)
+            .background(hovering ? MeetTheme.tile : .clear, in: RoundedRectangle(cornerRadius: 8))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
     }
 }
 
@@ -360,6 +494,13 @@ enum MeetSnapshot {
         let states: [(String, (MeetModel) -> Void)] = [
             ("mac-1-lobby", { _ in }),
             ("mac-2-grid", { $0.demoTiles = people; $0.title = "Daily standup"; $0.micOn = true; $0.phase = .inCall }),
+            ("mac-4-settings", { $0.demoTiles = people; $0.title = "Daily standup"; $0.micOn = true; $0.phase = .inCall; $0.showSettings = true
+                $0.mics = [.init(id: "m1", name: "MacBook Pro Microphone")]; $0.cameras = [.init(id: "c1", name: "FaceTime HD Camera")] }),
+            ("mac-5-picker", { $0.demoTiles = people; $0.title = "Daily standup"; $0.micOn = true; $0.phase = .inCall
+                $0.screenSources = [.init(id: "d1", name: "Built-in Retina Display", detail: "1728 × 1117", isDisplay: true, source: nil),
+                                    .init(id: "d2", name: "DELL U2723QE", detail: "3840 × 2160", isDisplay: true, source: nil),
+                                    .init(id: "w1", name: "Q4 roadmap.key", detail: "Keynote", isDisplay: false, source: nil),
+                                    .init(id: "w2", name: "workpulse — MeetView.swift", detail: "Xcode", isDisplay: false, source: nil)] }),
             ("mac-3-present", { $0.demoTiles = people + [person("Budi Santoso", screen: true)]; $0.title = "Daily standup"; $0.cameraOn = true; $0.phase = .inCall }),
         ]
         var windows: [NSWindow] = []

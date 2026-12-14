@@ -3,10 +3,10 @@ import { useSearchParams } from 'react-router-dom';
 import '@livekit/components-styles';
 import {
   LiveKitRoom, RoomAudioRenderer, VideoTrack, Chat,
-  useTracks, useLocalParticipant, useRoomContext, useIsSpeaking, useTrackMutedIndicator, useParticipants,
+  useTracks, useLocalParticipant, useRoomContext, useIsSpeaking, useTrackMutedIndicator, useParticipants, useMediaDeviceSelect,
   isTrackReference,
 } from '@livekit/components-react';
-import { Track } from 'livekit-client';
+import { Track, VideoPresets, ScreenSharePresets } from 'livekit-client';
 import { PageHeader, ErrorBox, Empty, useProjects } from '../components/ui.jsx';
 import { MeetIcon } from '../components/MeetIcons.jsx';
 import { api } from '../lib/api.js';
@@ -145,8 +145,34 @@ function useSize() {
   return [ref, size];
 }
 
+// Quality choices — the same three steps, labels and bitrates as the macOS app (Meet.swift).
+const CAMERA_QUALITY = {
+  low: { label: 'Low — 360p, saves data', preset: VideoPresets.h360 },
+  standard: { label: 'Standard — 720p', preset: VideoPresets.h720 },
+  high: { label: 'High — 1080p', preset: VideoPresets.h1080 },
+};
+const SCREEN_QUALITY = {
+  low: { label: 'Low — 720p, 15 fps', preset: ScreenSharePresets.h720fps15 },
+  standard: { label: 'Standard — 1080p, 15 fps', preset: ScreenSharePresets.h1080fps15 },
+  high: { label: 'High — 1080p, 30 fps', preset: ScreenSharePresets.h1080fps30 },
+};
+
+/** A quality choice remembered in this browser. */
+function useStoredQuality(key, table) {
+  const [value, setValue] = useState(() => {
+    try { const v = localStorage.getItem(key); return v in table ? v : 'standard'; } catch { return 'standard'; }
+  });
+  const set = (v) => { setValue(v); try { localStorage.setItem(key, v); } catch { /* private mode */ } };
+  return [value, set];
+}
+
 function Call({ title, error }) {
-  const [chatOpen, setChatOpen] = useState(false);
+  const [panel, setPanel] = useState(null); // 'chat' | 'settings' | null
+  const chatOpen = panel === 'chat';
+  const toggle = (name) => setPanel((p) => (p === name ? null : name));
+  const [cameraQuality, setCameraQuality] = useStoredQuality('wp.meet.cameraQuality', CAMERA_QUALITY);
+  const [screenQuality, setScreenQuality] = useStoredQuality('wp.meet.screenQuality', SCREEN_QUALITY);
+  const [problem, setProblem] = useState(null);
   const cameras = useTracks([{ source: Track.Source.Camera, withPlaceholder: true }]);
   const screens = useTracks([Track.Source.ScreenShare]);
   const screen = screens[0];
@@ -173,9 +199,15 @@ function Call({ title, error }) {
             <Chat />
           </aside>
         )}
+        {panel === 'settings' && (
+          <Settings onClose={() => setPanel(null)} onProblem={setProblem}
+            cameraQuality={cameraQuality} setCameraQuality={setCameraQuality}
+            screenQuality={screenQuality} setScreenQuality={setScreenQuality} />
+        )}
       </div>
-      {error && <div className="gm-error" role="alert">{error}</div>}
-      <Bar title={title} chatOpen={chatOpen} onChat={() => setChatOpen((v) => !v)} />
+      {(problem || error) && <div className="gm-error" role="alert">{problem || error}</div>}
+      <Bar title={title} panel={panel} onPanel={toggle} onProblem={setProblem}
+        cameraQuality={cameraQuality} screenQuality={screenQuality} />
     </>
   );
 }
@@ -221,12 +253,69 @@ function useClock() {
   return now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 
-function Bar({ title, chatOpen, onChat }) {
+const cameraOptions = (quality) => [{ resolution: CAMERA_QUALITY[quality].preset.resolution }, { videoEncoding: CAMERA_QUALITY[quality].preset.encoding }];
+
+/** Microphone, camera and quality choices, opened from the gear in the control bar. */
+function Settings({ onClose, onProblem, cameraQuality, setCameraQuality, screenQuality, setScreenQuality }) {
+  const { localParticipant: me, isCameraEnabled: cam } = useLocalParticipant();
+  const mics = useMediaDeviceSelect({ kind: 'audioinput', requestPermissions: true });
+  const cams = useMediaDeviceSelect({ kind: 'videoinput' });
+
+  const pick = (devices) => (e) => devices.setActiveMediaDevice(e.target.value)
+    .catch((err) => onProblem(`Couldn't switch device: ${err.message}`));
+
+  // A published camera keeps the quality it started with, so take it down and publish it again.
+  async function changeCameraQuality(e) {
+    const quality = e.target.value;
+    setCameraQuality(quality);
+    try {
+      const publication = me.getTrackPublication(Track.Source.Camera);
+      if (publication?.track) await me.unpublishTrack(publication.track);
+      if (cam) await me.setCameraEnabled(true, ...cameraOptions(quality));
+    } catch (err) {
+      onProblem(`Couldn't change camera quality: ${err.message}`);
+    }
+  }
+
+  const devices = (list) => (list.devices.length === 0
+    ? <option value="">No device found</option>
+    : list.devices.map((d) => <option key={d.deviceId} value={d.deviceId}>{d.label || 'Unnamed device'}</option>));
+
+  return (
+    <div className="gm-settings" role="dialog" aria-label="Settings">
+      <div className="gm-settings-head">Settings<button type="button" onClick={onClose}>Done</button></div>
+      <label>Microphone
+        <select value={mics.activeDeviceId} onChange={pick(mics)}>{devices(mics)}</select>
+      </label>
+      <label>Camera
+        <select value={cams.activeDeviceId} onChange={pick(cams)}>{devices(cams)}</select>
+      </label>
+      <label>Camera quality
+        <select value={cameraQuality} onChange={changeCameraQuality}>
+          {Object.entries(CAMERA_QUALITY).map(([k, q]) => <option key={k} value={k}>{q.label}</option>)}
+        </select>
+      </label>
+      <label>Screen share quality
+        <select value={screenQuality} onChange={(e) => setScreenQuality(e.target.value)}>
+          {Object.entries(SCREEN_QUALITY).map(([k, q]) => <option key={k} value={k}>{q.label}</option>)}
+        </select>
+      </label>
+      <p>Screen share quality applies the next time you present. You choose the screen or window when you press Present.</p>
+    </div>
+  );
+}
+
+function Bar({ title, panel, onPanel, onProblem, cameraQuality, screenQuality }) {
   const room = useRoomContext();
   const { localParticipant: me, isMicrophoneEnabled: mic, isCameraEnabled: cam, isScreenShareEnabled: share } = useLocalParticipant();
   const count = useParticipants().length;
   const clock = useClock();
-  const act = (fn) => () => fn().catch(() => {}); // a cancelled screen picker is not an error
+  // Dismissing the browser's screen picker rejects with NotAllowedError: that is not a problem to report.
+  const act = (fn, cancellable = false) => () => {
+    onProblem(null);
+    fn().catch((e) => { if (!(cancellable && e?.name === 'NotAllowedError')) onProblem(e?.message || 'Something went wrong'); });
+  };
+  const screen = SCREEN_QUALITY[screenQuality].preset;
 
   return (
     <div className="gm-bar">
@@ -235,17 +324,20 @@ function Bar({ title, chatOpen, onChat }) {
         <BarButton icon={mic ? 'mic' : 'micOff'} off={!mic} label={mic ? 'Turn off microphone' : 'Turn on microphone'}
           onClick={act(() => me.setMicrophoneEnabled(!mic))} />
         <BarButton icon={cam ? 'camera' : 'cameraOff'} off={!cam} label={cam ? 'Turn off camera' : 'Turn on camera'}
-          onClick={act(() => me.setCameraEnabled(!cam))} />
+          onClick={act(() => me.setCameraEnabled(!cam, ...cameraOptions(cameraQuality)))} />
         <BarButton icon="present" active={share} label={share ? 'Stop presenting' : 'Present now'}
-          onClick={act(() => me.setScreenShareEnabled(!share))} />
+          onClick={act(() => me.setScreenShareEnabled(!share, { resolution: screen.resolution }, { screenShareEncoding: screen.encoding }), true)} />
         <button className="gm-btn gm-hangup" onClick={() => room.disconnect()} aria-label="Leave call" title="Leave call">
           <MeetIcon name="hangup" />
         </button>
       </div>
       <div className="gm-bar-right">
         <span className="gm-count" title={`${count} in call`}><MeetIcon name="people" size={20} />{count}</span>
-        <button className={`gm-btn gm-flat ${chatOpen ? 'active' : ''}`} onClick={onChat} aria-label="Chat with everyone" title="Chat with everyone">
+        <button className={`gm-btn gm-flat ${panel === 'chat' ? 'active' : ''}`} onClick={() => onPanel('chat')} aria-label="Chat with everyone" title="Chat with everyone">
           <MeetIcon name="chat" size={20} />
+        </button>
+        <button className={`gm-btn gm-flat ${panel === 'settings' ? 'active' : ''}`} onClick={() => onPanel('settings')} aria-label="Settings" title="Settings">
+          <MeetIcon name="settings" size={20} />
         </button>
       </div>
     </div>

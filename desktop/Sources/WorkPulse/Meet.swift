@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 import LiveKit
 import SwiftUI
 import WorkPulseCore
@@ -21,6 +22,79 @@ final class MeetModel: ObservableObject {
     @Published var busyScreen = false
     /// Bumped on every room event so the SwiftUI grid recomputes from `room`.
     @Published private(set) var revision = 0
+
+    // MARK: Devices and quality (remembered between meetings)
+
+    struct DeviceOption: Identifiable, Hashable { let id: String; let name: String }
+
+    /// How much detail the camera sends. Higher looks sharper and uses more upload.
+    enum CameraQuality: String, CaseIterable, Identifiable {
+        case low, standard, high
+        var id: String { rawValue }
+        var label: String {
+            switch self {
+            case .low: "Low — 360p, saves data"
+            case .standard: "Standard — 720p"
+            case .high: "High — 1080p"
+            }
+        }
+        var parameters: VideoParameters {
+            switch self {
+            case .low: .presetH360_169
+            case .standard: .presetH720_169
+            case .high: .presetH1080_169
+            }
+        }
+    }
+
+    enum ScreenQuality: String, CaseIterable, Identifiable {
+        case low, standard, high
+        var id: String { rawValue }
+        var label: String {
+            switch self {
+            case .low: "Low — 720p, 15 fps"
+            case .standard: "Standard — 1080p, 15 fps"
+            case .high: "High — 1080p, 30 fps"
+            }
+        }
+        var parameters: VideoParameters {
+            switch self {
+            case .low: .presetScreenShareH720FPS15
+            case .standard: .presetScreenShareH1080FPS15
+            case .high: .presetScreenShareH1080FPS30
+            }
+        }
+    }
+
+    /// Something that can be presented: a whole display or one window.
+    struct ScreenSource: Identifiable {
+        let id: String
+        let name: String
+        let detail: String
+        let isDisplay: Bool
+        let source: MacOSScreenCaptureSource?
+    }
+
+    @Published var mics: [DeviceOption] = []
+    @Published var cameras: [DeviceOption] = []
+    /// "" = follow the system default device.
+    @Published var micID = UserDefaults.standard.string(forKey: "meet.micID") ?? "" {
+        didSet { UserDefaults.standard.set(micID, forKey: "meet.micID"); applyMic() }
+    }
+    @Published var cameraID = UserDefaults.standard.string(forKey: "meet.cameraID") ?? "" {
+        didSet { UserDefaults.standard.set(cameraID, forKey: "meet.cameraID"); applyCameraSettings() }
+    }
+    @Published var cameraQuality = CameraQuality(rawValue: UserDefaults.standard.string(forKey: "meet.cameraQuality") ?? "") ?? .standard {
+        didSet { UserDefaults.standard.set(cameraQuality.rawValue, forKey: "meet.cameraQuality"); applyCameraSettings() }
+    }
+    /// Used the next time a screen is presented.
+    @Published var screenQuality = ScreenQuality(rawValue: UserDefaults.standard.string(forKey: "meet.screenQuality") ?? "") ?? .standard {
+        didSet { UserDefaults.standard.set(screenQuality.rawValue, forKey: "meet.screenQuality") }
+    }
+    @Published var showSettings = false
+    /// Non-nil while the "choose what to share" picker is open.
+    @Published var screenSources: [ScreenSource]?
+    private var cameraDevices: [AVCaptureDevice] = []
 
     let room = Room()
     /// Mints a join token (ultimately `APIClient.meetToken`), injected so this stays off AppModel.
@@ -46,6 +120,8 @@ final class MeetModel: ObservableObject {
                 let grant = try await mint(project, name)
                 title = grant.title ?? "Meeting"
                 try await room.connect(url: grant.url, token: grant.token)
+                applyMic()
+                refreshDevices()
                 // Join with mic on and camera off, like most call apps.
                 try? await setMic(true)
                 phase = .inCall
@@ -63,6 +139,7 @@ final class MeetModel: ObservableObject {
         Task {
             await room.disconnect()
             cameraOn = false; micOn = false; screenOn = false
+            showSettings = false; screenSources = nil
             phase = .left
         }
     }
@@ -73,7 +150,7 @@ final class MeetModel: ObservableObject {
         guard !busyCamera else { return }
         busyCamera = true
         Task { defer { busyCamera = false }
-            do { _ = try await room.localParticipant.setCamera(enabled: !cameraOn); cameraOn.toggle(); roomChanged() }
+            do { try await setCamera(!cameraOn); roomChanged() }
             catch { reportToggleError(error, "camera") }
         }
     }
@@ -87,13 +164,107 @@ final class MeetModel: ObservableObject {
         }
     }
 
-    /// On macOS this presents the system screen/window picker (ScreenCaptureKit).
+    /// Stops presenting, or opens the picker that lists the displays and windows to present.
     func toggleScreen() {
         guard !busyScreen else { return }
+        if screenSources != nil { screenSources = nil; return }
         busyScreen = true
         Task { defer { busyScreen = false }
-            do { _ = try await room.localParticipant.setScreenShare(enabled: !screenOn); screenOn.toggle(); roomChanged() }
-            catch { reportToggleError(error, "screen share") }
+            do {
+                if screenOn {
+                    _ = try await room.localParticipant.setScreenShare(enabled: false)
+                    roomChanged()
+                } else {
+                    showSettings = false
+                    screenSources = try await Self.loadScreenSources()
+                }
+            } catch { reportToggleError(error, "screen share") }
+        }
+    }
+
+    /// Presents the chosen display or window at the selected screen quality.
+    func present(_ choice: ScreenSource) {
+        screenSources = nil
+        guard let source = choice.source, !busyScreen else { return }
+        busyScreen = true
+        let quality = screenQuality.parameters
+        Task { defer { busyScreen = false }
+            do {
+                let track = await LocalVideoTrack.createMacOSScreenShareTrack(
+                    source: source,
+                    options: ScreenShareCaptureOptions(dimensions: quality.dimensions, fps: quality.encoding.maxFps))
+                try await room.localParticipant.publish(videoTrack: track,
+                                                        options: VideoPublishOptions(screenShareEncoding: quality.encoding))
+                roomChanged()
+            } catch { reportToggleError(error, "screen share") }
+        }
+    }
+
+    private static func loadScreenSources() async throws -> [ScreenSource] {
+        let all = try await MacOSScreenCapturer.sources(for: .any)
+        var out: [ScreenSource] = []
+        let displays = all.compactMap { $0 as? MacOSDisplay }
+        for (index, display) in displays.enumerated() {
+            let screen = NSScreen.screens.first {
+                ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value == display.displayID
+            }
+            let name = screen?.localizedName ?? "Screen \(index + 1)"
+            out.append(ScreenSource(id: "d\(display.displayID)", name: name, detail: "\(display.width) × \(display.height)",
+                                    isDisplay: true, source: display))
+        }
+        let windows = all.compactMap { $0 as? MacOSWindow }
+            .filter { $0.isOnScreen && $0.windowLayer == 0 && !($0.title ?? "").isEmpty && $0.frame.width > 160 && $0.frame.height > 120 }
+            .sorted { ($0.owningApplication?.applicationName ?? "", $0.title ?? "") < ($1.owningApplication?.applicationName ?? "", $1.title ?? "") }
+        for window in windows {
+            out.append(ScreenSource(id: "w\(window.windowID)", name: window.title ?? "Window",
+                                    detail: window.owningApplication?.applicationName ?? "", isDisplay: false, source: window))
+        }
+        return out
+    }
+
+    // MARK: Devices
+
+    /// Re-reads the microphones and cameras plugged in right now.
+    func refreshDevices() {
+        mics = AudioManager.shared.inputDevices
+            .map { DeviceOption(id: $0.deviceId, name: $0.name) }
+            .filter { $0.id != "default" && !$0.name.isEmpty }
+        Task {
+            cameraDevices = (try? await CameraCapturer.captureDevices()) ?? []
+            cameras = cameraDevices.map { DeviceOption(id: $0.uniqueID, name: $0.localizedName) }
+        }
+    }
+
+    private func applyMic() {
+        let manager = AudioManager.shared
+        if micID.isEmpty { manager.inputDevice = manager.defaultInputDevice }
+        else if let device = manager.inputDevices.first(where: { $0.deviceId == micID }) { manager.inputDevice = device }
+    }
+
+    private func setCamera(_ on: Bool) async throws {
+        let quality = cameraQuality.parameters
+        let device = cameraID.isEmpty ? nil : AVCaptureDevice(uniqueID: cameraID)
+        _ = try await room.localParticipant.setCamera(
+            enabled: on,
+            captureOptions: CameraCaptureOptions(device: device, dimensions: quality.dimensions, fps: 30),
+            publishOptions: VideoPublishOptions(encoding: quality.encoding))
+        cameraOn = on
+    }
+
+    /// A camera that is already published keeps the device and quality it started with, so a
+    /// change means taking it down and (if it was on) publishing it again with the new choice.
+    private func applyCameraSettings() {
+        guard phase == .inCall, !busyCamera,
+              let publication = room.localParticipant.firstCameraPublication as? LocalTrackPublication else { return }
+        let wasOn = cameraOn
+        busyCamera = true
+        Task { defer { busyCamera = false }
+            do {
+                try await room.localParticipant.unpublish(publication: publication)
+                cameraOn = false
+                if wasOn { try await setCamera(true) }
+                roomChanged()
+            } catch { reportToggleError(error, "camera") }
         }
     }
 
