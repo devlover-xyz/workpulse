@@ -26,6 +26,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     })
     private var window: NSWindow?
     private var meetWindow: NSWindow?
+    private var meetWatch: AnyCancellable?
     private var idleWindow: NSPanel?
     private var idleWatch: AnyCancellable?
     private var boot: Task<Void, Never>?
@@ -56,6 +57,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !headless { updater.startAutomaticChecks() }
         model.onNeedsWindow = { [weak self] in self?.showWindow() }
         model.onOpenMeeting = { [weak self] link in self?.showMeetWindow(link) }
+        // Closing the window is what ends a call (see showMeetWindow), so Leave just closes it.
+        model.onLeaveMeeting = { [weak self] in self?.meetWindow?.close() }
         boot = Task {
             await model.boot()
             // First run: open the sign-in window so people don't have to find the menu bar icon.
@@ -94,6 +97,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// because video needs room to breathe.
     func showMeetWindow(_ link: MeetLink?) {
         if automation != nil { return }
+        if meetWatch == nil {
+            // Mirror the call state into the popover (Start meeting ↔ Return to meeting / Leave).
+            meetWatch = meetModel.$phase.combineLatest(meetModel.$title)
+                .map { phase, title in phase == .connecting || phase == .inCall ? (phase == .connecting ? "Joining…" : title) : nil }
+                .removeDuplicates()
+                .sink { [weak self] in self?.model.meetingTitle = $0 }
+        }
         if meetWindow == nil {
             let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 920, height: 640),
                              styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: false)

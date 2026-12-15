@@ -504,6 +504,35 @@ enum MeetSnapshot {
             ("mac-3-present", { $0.demoTiles = people + [person("Budi Santoso", screen: true)]; $0.title = "Daily standup"; $0.cameraOn = true; $0.phase = .inCall }),
         ]
         var windows: [NSWindow] = []
+        // The menu bar clock at a few times: every image must be the same width.
+        for time in ["0:14:50", "0:14:51", "0:11:11", "1:00:00"] {
+            let image = MenuBarClock.image(time)
+            print("menubar \(time) width \(image.size.width)")
+            if let tiff = image.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff) {
+                try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: folder).appendingPathComponent("menubar-\(time).png"))
+            }
+        }
+        // The popover while a meeting is under way.
+        app.screen = .tracker
+        app.meetEnabled = true
+        app.meetingTitle = "Amphuri"
+        app.state.running = true
+        app.state.projectId = "p1"
+        app.state.elapsedSeconds = 823
+        do {
+            let host = NSHostingView(rootView: ContentView().environmentObject(app).environmentObject(Updater()))
+            host.frame = NSRect(x: 0, y: 0, width: Theme.width, height: 620)
+            let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+            window.contentView = host
+            windows.append(window)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                host.layoutSubtreeIfNeeded()
+                if let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
+                    host.cacheDisplay(in: host.bounds, to: rep)
+                    try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: folder).appendingPathComponent("mac-6-popover.png"))
+                }
+            }
+        }
         for (index, state) in states.enumerated() {
             let meet = MeetModel { _, _ in throw APIError(status: 0, message: "snapshot") }
             state.1(meet)

@@ -355,7 +355,7 @@ struct TrackerView: View {
                 .buttonStyle(GhostButtonStyle())
                 .disabled(model.state.idle != nil)
                 if model.meetEnabled {
-                    Button("Start meeting…") {
+                    Button(model.meetingTitle == nil ? "Start meeting…" : "Return to meeting") {
                         menuOpen = false
                         model.requestMeeting()
                     }
@@ -449,7 +449,9 @@ struct TrackerView: View {
             .disabled(model.state.idle != nil)
             .padding(.bottom, -8)
 
-            if model.meetEnabled {
+            if let meeting = model.meetingTitle {
+                MeetingInProgress(title: meeting)
+            } else if model.meetEnabled {
                 Button { model.requestMeeting() } label: {
                     HStack(spacing: 6) {
                         Image(systemName: "video.fill").font(.system(size: 11, weight: .semibold))
@@ -977,15 +979,75 @@ struct UpdateBanner: View {
     }
 }
 
+/// Shown in the timer card while a call is joining or under way: which meeting, a way back to
+/// its window, and a way out.
+private struct MeetingInProgress: View {
+    @EnvironmentObject var model: AppModel
+    let title: String
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Button { model.requestMeeting() } label: {
+                HStack(spacing: 6) {
+                    Circle().fill(Theme.danger).frame(width: 7, height: 7)
+                    Text("In meeting · \(title)").lineLimit(1).truncationMode(.tail)
+                }
+                .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(GhostButtonStyle(foreground: Theme.link, height: 34, alignment: .center))
+            .help("Return to the meeting window")
+
+            Button("Leave") { model.leaveMeeting() }
+                .buttonStyle(GhostButtonStyle(foreground: Theme.danger, height: 34, alignment: .center))
+                .fixedSize()
+                .help("Leave the meeting")
+        }
+        .padding(.bottom, -8)
+    }
+}
+
 /// Menu bar item: an icon, plus the running timer.
+///
+/// The menu bar ignores SwiftUI font modifiers on its label, so `.monospacedDigit()` had no
+/// effect and the item changed width as the seconds ticked. The running timer is therefore drawn
+/// into a template image with monospaced digits and a fixed width, so the item never shifts.
 struct MenuBarLabel: View {
     @EnvironmentObject var model: AppModel
     var body: some View {
         if model.state.running {
-            Text("◉ \(model.menuBarTitle)").monospacedDigit()
+            Image(nsImage: MenuBarClock.image(model.menuBarTitle))
+                .accessibilityLabel("Tracking \(model.menuBarTitle)")
         } else {
             Image(systemName: model.state.idle != nil ? "pause.circle" : "record.circle")
         }
+    }
+}
+
+enum MenuBarClock {
+    private static let font = NSFont.monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
+    private static let icon = NSImage(systemSymbolName: "record.circle", accessibilityDescription: nil)?
+        .withSymbolConfiguration(.init(pointSize: NSFont.systemFontSize - 1, weight: .regular))
+
+    /// Width reserved for the text: the widest a clock with this many digits can get, so the item
+    /// only ever grows once (at 10 hours), never tick by tick.
+    static func textWidth(for text: String) -> CGFloat {
+        let template = String(text.map { $0.isNumber ? "0" : $0 })
+        return ceil((template as NSString).size(withAttributes: [.font: font]).width)
+    }
+
+    static func image(_ text: String) -> NSImage {
+        let height: CGFloat = 18, gap: CGFloat = 4
+        let iconSize = icon?.size ?? .zero
+        let width = ceil(iconSize.width) + gap + textWidth(for: text)
+        let image = NSImage(size: NSSize(width: width, height: height), flipped: false) { _ in
+            icon?.draw(in: NSRect(x: 0, y: (height - iconSize.height) / 2, width: iconSize.width, height: iconSize.height))
+            let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.black]
+            let size = (text as NSString).size(withAttributes: attrs)
+            (text as NSString).draw(at: NSPoint(x: ceil(iconSize.width) + gap, y: (height - size.height) / 2), withAttributes: attrs)
+            return true
+        }
+        image.isTemplate = true // takes the menu bar's colour in light and dark mode
+        return image
     }
 }
 
