@@ -96,6 +96,9 @@ final class MeetModel: ObservableObject {
     @Published var screenSources: [ScreenSource]?
     private var cameraDevices: [AVCaptureDevice] = []
 
+    /// Bumped by every join and leave, so a join that finishes after a leave can tell it lost.
+    private var session = 0
+
     let room = Room()
     /// Mints a join token (ultimately `APIClient.meetToken`), injected so this stays off AppModel.
     private let mint: (_ project: String?, _ room: String?) async throws -> MeetGrant
@@ -115,11 +118,15 @@ final class MeetModel: ObservableObject {
         guard phase == .lobby || phase == .left else { return }
         error = nil
         phase = .connecting
+        session += 1
+        let joining = session
         Task {
             do {
                 let grant = try await mint(project, name)
                 title = grant.title ?? "Meeting"
                 try await room.connect(url: grant.url, token: grant.token)
+                // Left (window closed) while still connecting: don't stay in a call nobody can see.
+                guard joining == session else { await room.disconnect(); return }
                 applyMic()
                 refreshDevices()
                 // Join with mic on and camera off, like most call apps.
@@ -136,6 +143,7 @@ final class MeetModel: ObservableObject {
     }
 
     func leave() {
+        session += 1
         Task {
             await room.disconnect()
             cameraOn = false; micOn = false; screenOn = false

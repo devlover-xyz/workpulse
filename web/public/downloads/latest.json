@@ -1,9 +1,9 @@
 {
-  "build" : 18,
-  "notes" : "Meetings: choose your microphone and camera, pick which screen or window to present, and set video quality",
-  "publishedAt" : "2026-12-14T23:00:30.455Z",
-  "sha256" : "a72e293539e2cac5eb8fb4a93389bb2416f6b6814d7e3bea75a7d7fee30ea532",
-  "signature" : "vNClNhXBpXzlAM+xaweDLTyIVRuX4ssp7tzC5GhnBxIUo/Pprj2DckFBzx5BZsjBxGqsKOCwePjmCTA97388Cw==",
-  "url" : "https://workpulse.amanahworks.com/downloads/WorkPulse-1.5.0.zip",
-  "version" : "1.5.0"
+  "build" : 19,
+  "notes" : "Meetings: closing the meeting window now ends the call, so a call can never keep running without a window",
+  "publishedAt" : "2026-12-15T04:14:45.893Z",
+  "sha256" : "25575fbb44c1088f906164682573e545553c19cc81ceae8e6b576b54dee8ef8c",
+  "signature" : "KxWZQqUK/0yYHDEUh3SjePnIV+gDjcQWAxtHe2dMr3NPEyQVkuT7uX1tUugnfX1ckcA4ekW43NgVlXfeFaiRAw==",
+  "url" : "https://workpulse.amanahworks.com/downloads/WorkPulse-1.5.1.zip",
+  "version" : "1.5.1"
 }

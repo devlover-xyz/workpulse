@@ -105,6 +105,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             w.contentView = NSHostingView(rootView: MeetView(meet: meetModel).environmentObject(model))
             w.center()
             meetWindow = w
+            // Closing the window ends the call, like closing a meeting tab: a call left running
+            // with no window would keep the mic, camera or screen share live with no way to stop it.
+            // The window is rebuilt on the next open, so it always starts from the lobby.
+            var token: NSObjectProtocol?
+            token = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: w, queue: .main) { [weak self] _ in
+                if let token { NotificationCenter.default.removeObserver(token) }
+                MainActor.assumeIsolated {
+                    self?.meetModel.leave()
+                    self?.meetWindow = nil
+                }
+            }
         }
         NSApp.activate(ignoringOtherApps: true)
         meetWindow?.makeKeyAndOrderFront(nil)
