@@ -25,6 +25,7 @@ struct MeetView: View {
     @EnvironmentObject var app: AppModel
     @ObservedObject var meet: MeetModel
     @State private var roomName = ""
+    @State private var confirmingLeave = false
 
     var body: some View {
         Group {
@@ -158,6 +159,13 @@ struct MeetView: View {
         .overlay {
             if let sources = meet.screenSources { ScreenPicker(meet: meet, sources: sources) }
         }
+        // Same question as Leave in the menu bar popover (AppDelegate.leaveMeeting).
+        .alert("Leave the meeting?", isPresented: $confirmingLeave) {
+            Button("Leave", role: .destructive) { meet.leave() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Your microphone, camera and screen share will stop for everyone in \"\(meet.title)\".")
+        }
     }
 
     /// Someone is presenting: the screen takes the stage, people move to a strip on the right.
@@ -211,7 +219,7 @@ struct MeetView: View {
                           label: meet.cameraOn ? "Turn off camera" : "Turn on camera") { meet.toggleCamera() }
                 BarButton(glyph: .present, style: meet.screenOn ? .active : .normal, busy: meet.busyScreen,
                           label: meet.screenOn ? "Stop presenting" : "Present now") { meet.toggleScreen() }
-                BarButton(glyph: .hangup, style: .hangup, label: "Leave call") { meet.leave() }
+                BarButton(glyph: .hangup, style: .hangup, label: "Leave call") { confirmingLeave = true }
             }
         }
         .padding(.horizontal, 20)

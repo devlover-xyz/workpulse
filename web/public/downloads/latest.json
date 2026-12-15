@@ -1,9 +1,9 @@
 {
-  "build" : 22,
-  "notes" : "Closing the meeting window keeps the call going; Open brings it back, Leave asks first",
-  "publishedAt" : "2026-12-15T06:22:12.717Z",
-  "sha256" : "c7f48da1e91546fa402b0236700ae7cbbb0441444740fc52346cc05e3131cc90",
-  "signature" : "sXgrz7NTqtGE3B9zX5Ck5oemErBzzAXhZm3wfd9OC83hcCULVCEcm5jqq3pGxBqRLnH1V499mi8FDg0kEszpCA==",
-  "url" : "https://workpulse.amanahworks.com/downloads/WorkPulse-1.5.4.zip",
-  "version" : "1.5.4"
+  "build" : 23,
+  "notes" : "The red hang-up button in the meeting window asks before leaving",
+  "publishedAt" : "2026-12-15T07:53:20.261Z",
+  "sha256" : "3da827ee50a7dd1358d75daa1a2911f8fb4f3377d9337e7f50b82c4ea83ea512",
+  "signature" : "6SS5etcED0OgXr34EM2CG2Vu+QlE3U+QK4PYR0DOrXzZW73dna1OeC1+DBGVD4htg6ZnY3ZkYEEeciVPnCwvCg==",
+  "url" : "https://workpulse.amanahworks.com/downloads/WorkPulse-1.5.5.zip",
+  "version" : "1.5.5"
 }
