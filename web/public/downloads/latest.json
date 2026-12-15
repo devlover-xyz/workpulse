@@ -1,9 +1,9 @@
 {
-  "build" : 20,
-  "notes" : "The popover shows the meeting you are in, with Return and Leave; the menu bar timer keeps a fixed width",
-  "publishedAt" : "2026-12-15T05:31:39.088Z",
-  "sha256" : "f26d8c3b3e350153e1278e705227d327d5f171288a307dbbd8ede457ce997698",
-  "signature" : "F0A4tTmhcDQVuPsJcFtP8ql+QrE+EIH3fXbW+IIQJVrs8oLyNjmo5uHbfVx1BZ0tWAxyNeKe4ebUzDNzE1iIBA==",
-  "url" : "https://workpulse.amanahworks.com/downloads/WorkPulse-1.5.2.zip",
-  "version" : "1.5.2"
+  "build" : 21,
+  "notes" : "Tidier meeting card in the popover with Open and Leave buttons",
+  "publishedAt" : "2026-12-15T06:04:44.986Z",
+  "sha256" : "7888a0ae8c60b636a466047a5ea13d4d45132940e465c05892f0911f0497355b",
+  "signature" : "8W6YdZq32BwI3d7oUomff0//vdnheWG6VqVUYg75Cvpgr13u5Mug9DKv6pI5oejdyWXyEeTB2JAjysmI3fQiCg==",
+  "url" : "https://workpulse.amanahworks.com/downloads/WorkPulse-1.5.3.zip",
+  "version" : "1.5.3"
 }

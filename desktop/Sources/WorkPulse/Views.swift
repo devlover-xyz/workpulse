@@ -979,30 +979,73 @@ struct UpdateBanner: View {
     }
 }
 
-/// Shown in the timer card while a call is joining or under way: which meeting, a way back to
-/// its window, and a way out.
+/// Shown in the timer card while a call is joining or under way: a small card naming the
+/// meeting, with Open (back to its window) and Leave side by side.
 private struct MeetingInProgress: View {
     @EnvironmentObject var model: AppModel
     let title: String
 
     var body: some View {
-        HStack(spacing: 8) {
-            Button { model.requestMeeting() } label: {
-                HStack(spacing: 6) {
-                    Circle().fill(Theme.danger).frame(width: 7, height: 7)
-                    Text("In meeting · \(title)").lineLimit(1).truncationMode(.tail)
+        HStack(spacing: 10) {
+            Image(systemName: "video.fill")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(Theme.link)
+                .frame(width: 30, height: 30)
+                .background(Theme.infoBg, in: Circle())
+                .overlay(alignment: .topTrailing) {
+                    Circle().fill(Theme.danger).frame(width: 8, height: 8)
+                        .overlay(Circle().strokeBorder(Theme.runningBg, lineWidth: 1.5))
                 }
-                .frame(maxWidth: .infinity)
+            VStack(alignment: .leading, spacing: 1) {
+                Text("In meeting").font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.textMuted)
+                Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.text)
+                    .lineLimit(1).truncationMode(.tail)
             }
-            .buttonStyle(GhostButtonStyle(foreground: Theme.link, height: 34, alignment: .center))
-            .help("Return to the meeting window")
-
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Button("Open") { model.requestMeeting() }
+                .buttonStyle(PillButtonStyle(foreground: Theme.link, background: Theme.infoBg, border: Theme.infoBorder))
+                .help("Return to the meeting window")
             Button("Leave") { model.leaveMeeting() }
-                .buttonStyle(GhostButtonStyle(foreground: Theme.danger, height: 34, alignment: .center))
-                .fixedSize()
+                .buttonStyle(PillButtonStyle(foreground: Theme.danger, background: Theme.dangerBg, border: Theme.dangerBorder))
                 .help("Leave the meeting")
         }
-        .padding(.bottom, -8)
+        .padding(10)
+        .background(Theme.surface.opacity(0.6), in: RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.border))
+        .padding(.top, 4)
+    }
+}
+
+/// A compact rounded button for actions inside a card.
+private struct PillButtonStyle: ButtonStyle {
+    let foreground: Color
+    let background: Color
+    let border: Color
+
+    func makeBody(configuration: Configuration) -> some View {
+        Styled(configuration: configuration, style: self)
+    }
+
+    private struct Styled: View {
+        let configuration: Configuration
+        let style: PillButtonStyle
+        @State private var hovering = false
+
+        var body: some View {
+            configuration.label
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(style.foreground)
+                .padding(.horizontal, 12)
+                .frame(height: 30)
+                .background {
+                    let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    shape.fill(style.background)
+                    shape.fill(Color.white.opacity(configuration.isPressed ? 0.04 : hovering ? 0.07 : 0))
+                    shape.strokeBorder(style.border, lineWidth: 1)
+                }
+                .contentShape(RoundedRectangle(cornerRadius: 8))
+                .onHover { hovering = $0 }
+        }
     }
 }
 
