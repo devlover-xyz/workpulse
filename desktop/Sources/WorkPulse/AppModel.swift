@@ -49,7 +49,7 @@ final class AppModel: ObservableObject {
     var onNeedsWindow: (() -> Void)?
     /// Asks the app delegate to open the meeting window (optionally joining a specific room).
     var onOpenMeeting: ((MeetLink?) -> Void)?
-    var onLeaveMeeting: (() -> Void)?
+    var onLeaveMeeting: ((_ confirm: Bool) -> Void)?
     /// The room's title while a meeting is joining or under way, so the popover offers
     /// "Return to meeting" / "Leave" instead of "Start meeting".
     @Published var meetingTitle: String?
@@ -163,7 +163,8 @@ final class AppModel: ObservableObject {
 
     /// Opens the meeting window, optionally joining a room straight away (from a workpulse://meet link).
     func requestMeeting(_ link: MeetLink? = nil) { onOpenMeeting?(link) }
-    func leaveMeeting() { onLeaveMeeting?() }
+    /// Leave pressed in the popover: asks first.
+    func leaveMeeting() { onLeaveMeeting?(true) }
 
     private func startTimers() {
         stopTimers()
@@ -236,7 +237,7 @@ final class AppModel: ObservableObject {
         manualFormOpen = false
         manualNotice = nil
         meetEnabled = false
-        leaveMeeting()
+        onLeaveMeeting?(false) // signing out hangs up without asking
         screen = .login
     }
 

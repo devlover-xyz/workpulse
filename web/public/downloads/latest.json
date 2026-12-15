@@ -1,9 +1,9 @@
 {
-  "build" : 21,
-  "notes" : "Tidier meeting card in the popover with Open and Leave buttons",
-  "publishedAt" : "2026-12-15T06:04:44.986Z",
-  "sha256" : "7888a0ae8c60b636a466047a5ea13d4d45132940e465c05892f0911f0497355b",
-  "signature" : "8W6YdZq32BwI3d7oUomff0//vdnheWG6VqVUYg75Cvpgr13u5Mug9DKv6pI5oejdyWXyEeTB2JAjysmI3fQiCg==",
-  "url" : "https://workpulse.amanahworks.com/downloads/WorkPulse-1.5.3.zip",
-  "version" : "1.5.3"
+  "build" : 22,
+  "notes" : "Closing the meeting window keeps the call going; Open brings it back, Leave asks first",
+  "publishedAt" : "2026-12-15T06:22:12.717Z",
+  "sha256" : "c7f48da1e91546fa402b0236700ae7cbbb0441444740fc52346cc05e3131cc90",
+  "signature" : "sXgrz7NTqtGE3B9zX5Ck5oemErBzzAXhZm3wfd9OC83hcCULVCEcm5jqq3pGxBqRLnH1V499mi8FDg0kEszpCA==",
+  "url" : "https://workpulse.amanahworks.com/downloads/WorkPulse-1.5.4.zip",
+  "version" : "1.5.4"
 }

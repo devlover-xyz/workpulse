@@ -57,8 +57,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !headless { updater.startAutomaticChecks() }
         model.onNeedsWindow = { [weak self] in self?.showWindow() }
         model.onOpenMeeting = { [weak self] link in self?.showMeetWindow(link) }
-        // Closing the window is what ends a call (see showMeetWindow), so Leave just closes it.
-        model.onLeaveMeeting = { [weak self] in self?.meetWindow?.close() }
+        model.onLeaveMeeting = { [weak self] confirm in self?.leaveMeeting(confirm: confirm) }
         boot = Task {
             await model.boot()
             // First run: open the sign-in window so people don't have to find the menu bar icon.
@@ -115,23 +114,47 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             w.contentView = NSHostingView(rootView: MeetView(meet: meetModel).environmentObject(model))
             w.center()
             meetWindow = w
-            // Closing the window ends the call, like closing a meeting tab: a call left running
-            // with no window would keep the mic, camera or screen share live with no way to stop it.
-            // The window is rebuilt on the next open, so it always starts from the lobby.
-            var token: NSObjectProtocol?
-            token = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: w, queue: .main) { [weak self] _ in
-                if let token { NotificationCenter.default.removeObserver(token) }
-                MainActor.assumeIsolated {
-                    self?.meetModel.leave()
-                    self?.meetWindow = nil
-                }
-            }
+            // Closing the window only hides it: the call keeps going, and the popover shows
+            // "In meeting" with Open (brings this window back) and Leave (asks, then hangs up).
         }
+        closePopover()
         NSApp.activate(ignoringOtherApps: true)
+        if meetWindow?.isMiniaturized == true { meetWindow?.deminiaturize(nil) }
         meetWindow?.makeKeyAndOrderFront(nil)
+        meetWindow?.orderFrontRegardless()
         if let link {
             if let project = link.projectId { meetModel.join(project: project) }
             else if let room = link.room { meetModel.join(room: room) }
+        }
+    }
+
+    /// Hangs up, after asking when the user pressed Leave in the popover (not on sign-out).
+    func leaveMeeting(confirm: Bool) {
+        guard meetWatch != nil, model.meetingTitle != nil else { return } // no call was ever started
+        if confirm {
+            closePopover()
+            NSApp.activate(ignoringOtherApps: true)
+            let alert = NSAlert()
+            alert.messageText = "Leave the meeting?"
+            alert.informativeText = "Your microphone, camera and screen share will stop for everyone in \"\(model.meetingTitle ?? "the meeting")\"."
+            alert.alertStyle = .warning
+            alert.addButton(withTitle: "Leave")
+            alert.addButton(withTitle: "Cancel")
+            alert.buttons.first?.hasDestructiveAction = true
+            guard alert.runModal() == .alertFirstButtonReturn else { return }
+        }
+        meetModel.leave()
+        meetWindow?.orderOut(nil)
+    }
+
+    /// The menu bar popover stays open after a button press; put it away so the window or
+    /// alert that follows is not hidden behind it.
+    private func closePopover() {
+        let ours: [NSWindow?] = [window, meetWindow, idleWindow]
+        for w in NSApp.windows where w.isVisible && !ours.contains(where: { $0 === w }) {
+            // Leave the menu bar item itself alone (its window is an NSStatusBarWindow).
+            if String(describing: type(of: w)).contains("StatusBar") { continue }
+            w.orderOut(nil)
         }
     }
 
