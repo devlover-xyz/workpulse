@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useSession } from '../App.jsx';
-import { api, qs } from '../lib/api.js';
+import { api, qs, reviewWithOverwrite } from '../lib/api.js';
 import { addDays, localDateStr, range, weekStart, fmtDate, fmtDuration, fmtTime } from '../lib/time.js';
 import { Activity, Badge, Empty, ErrorBox, MemberSelect, PageHeader, useAsync, useProjects } from '../components/ui.jsx';
 import ManualTimeModal from '../components/ManualTimeModal.jsx';
@@ -36,7 +36,7 @@ export default function Timesheets() {
     setError(null);
     try { await fn(); reloadAll(); } catch (err) { setError(err.message); }
   }
-  const review = (e, status) => act(() => api(`/entries/${e.id}`, { method: 'PATCH', body: { status } }));
+  const review = (e, status) => act(() => reviewWithOverwrite(e, status));
   const remove = (e) => act(() => api(`/entries/${e.id}`, { method: 'DELETE' }));
   const canDelete = (e) => isManager || (e.source === 'manual' && e.status !== 'approved');
 

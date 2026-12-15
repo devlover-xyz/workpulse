@@ -84,10 +84,14 @@ test('native macOS app: add manual time, approved directly or sent for approval'
     expect(s).toMatchObject({ manualForm: false, manualError: null, manualNotice: 'added', today: '0h 45m' });
     if (process.env.DESKTOP_SHOTS) await app.send('snapshot', { file: `${process.env.DESKTOP_SHOTS}/manual-added.png` });
 
-    // The same time again overlaps: the server's reason is shown in the form.
+    // The same time again overlaps: the form lists the clash and asks before replacing it.
     await app.send('openManual');
     s = await app.send('addManual', { project: 'Mobile App', ...early, note: 'Again' });
-    expect(s).toMatchObject({ manualForm: true, manualError: 'This time overlaps with an existing entry' });
+    expect(s).toMatchObject({ manualForm: true, manualError: null, manualConflicts: 1 });
+    if (process.env.DESKTOP_SHOTS) await app.send('snapshot', { file: `${process.env.DESKTOP_SHOTS}/manual-overlap.png` });
+    // Confirmed: the new entry replaces the old one, today stays the same.
+    s = await app.send('addManual', { project: 'Mobile App', ...early, note: 'Client call from my phone', overwrite: true });
+    expect(s).toMatchObject({ manualForm: false, manualError: null, manualConflicts: null, manualNotice: 'added', today: '0h 45m' });
 
     // Once the org reviews manual time, it waits for a manager and does not count yet.
     await call('PATCH', '/org', { token: env.owner.token, body: { settings: { manualTimeApproval: true } } });

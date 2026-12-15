@@ -19,6 +19,38 @@ function decorate(e) {
   return { ...rest, duration_seconds, activity_pct: pct };
 }
 
+/**
+ * Statements that cut [from, to) out of `entries` (full time_entries rows): an entry is trimmed at
+ * one end, split in two when the range falls in its middle (activity and screenshots after the
+ * range move to the new tail), or deleted when the range covers it.
+ */
+function trimStatements(entries, from, to) {
+  const now = nowIso();
+  const stmts = [];
+  for (const e of entries) {
+    const keepHead = e.start_at < from;
+    const keepTail = e.end_at > to;
+    if (keepHead && keepTail) {
+      const tailId = uid();
+      stmts.push(
+        [`INSERT INTO time_entries (id, org_id, user_id, project_id, card_id, start_at, end_at, source, status, note, reviewed_by, created_at, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [tailId, e.org_id, e.user_id, e.project_id, e.card_id, to, e.end_at, e.source, e.status, e.note, e.reviewed_by, e.created_at, now]],
+        ['UPDATE time_entries SET end_at = ?, updated_at = ? WHERE id = ?', [from, now, e.id]],
+        ['UPDATE activity SET entry_id = ? WHERE entry_id = ? AND minute_at >= ?', [tailId, e.id, to]],
+        ['UPDATE screenshots SET entry_id = ? WHERE entry_id = ? AND taken_at >= ?', [tailId, e.id, to]],
+      );
+    } else if (keepHead) {
+      stmts.push(['UPDATE time_entries SET end_at = ?, updated_at = ? WHERE id = ?', [from, now, e.id]]);
+    } else if (keepTail) {
+      stmts.push(['UPDATE time_entries SET start_at = ?, updated_at = ? WHERE id = ?', [to, now, e.id]]);
+    } else {
+      stmts.push(['DELETE FROM time_entries WHERE id = ?', [e.id]]);
+    }
+  }
+  return stmts;
+}
+
 const CONTENT_TYPES = { png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp' };
 
 export function entryRoutes() {
@@ -46,12 +78,49 @@ export function entryRoutes() {
     return k;
   }
 
-  async function assertNoOverlap(c, userId, start, end, exceptId = '') {
-    const clash = await c.get('db').get(
-      `SELECT id FROM time_entries WHERE user_id = ? AND status != 'rejected' AND start_at < ? AND end_at > ? AND id != ? LIMIT 1`,
+  /** The member's other entries (not rejected) that share time with [start, end). */
+  async function clashesWith(c, userId, start, end, exceptId = '') {
+    return c.get('db').all(
+      `SELECT e.*, p.name AS project_name FROM time_entries e LEFT JOIN projects p ON p.id = e.project_id
+       WHERE e.user_id = ? AND e.status != 'rejected' AND e.start_at < ? AND e.end_at > ? AND e.id != ? ORDER BY e.start_at`,
       userId, end, start, exceptId
     );
-    if (clash) throw new HttpError(409, 'This time overlaps with an existing entry');
+  }
+
+  /**
+   * Refuses time that clashes with other entries. With `overwrite` the clash is allowed (the caller
+   * then trims the old entries), except with the timer that is running right now.
+   */
+  async function checkClashes(c, userId, start, end, { exceptId = '', overwrite = false } = {}) {
+    const clashes = await clashesWith(c, userId, start, end, exceptId);
+    if (!clashes.length) return clashes;
+    const member = await c.get('db').get('SELECT current_entry_id FROM users WHERE id = ?', userId);
+    if (member?.current_entry_id && clashes.some((e) => e.id === member.current_entry_id)) {
+      throw new HttpError(409, 'This time overlaps with the timer that is running. Stop the timer first.');
+    }
+    if (!overwrite) {
+      throw new HttpError(409, 'This time overlaps with existing time', {
+        code: 'overlap',
+        conflicts: clashes.map((e) => ({
+          id: e.id, start_at: e.start_at, end_at: e.end_at, source: e.source, status: e.status, project_name: e.project_name,
+        })),
+      });
+    }
+    return clashes;
+  }
+
+  /**
+   * Makes room for [from, to) in the clashing entries: each is trimmed, split in two when the range
+   * falls in its middle, or removed when the range covers it; their activity minutes inside the
+   * range go with them. Screenshots are kept.
+   */
+  function replaceStatements(clashes, from, to) {
+    if (!clashes.length) return [];
+    const ids = clashes.map((e) => e.id);
+    return [
+      ...trimStatements(clashes, from, to),
+      [`DELETE FROM activity WHERE entry_id IN (${ids.map(() => '?').join(', ')}) AND minute_at >= ? AND minute_at < ?`, [...ids, from, to]],
+    ];
   }
 
   r.get('/entries', async (c) => {
@@ -98,15 +167,19 @@ export function entryRoutes() {
     const projectId = card ? card.project_id : await projectFor(c, b.project_id);
     const note = typeof b.note === 'string' ? b.note.trim().slice(0, 500) : null;
     if (!note) throw new HttpError(400, 'Please add a note explaining the manual time');
-    await assertNoOverlap(c, userId, start, end);
+    // Time that clashes with other entries is refused (409, code "overlap", with the clashing
+    // entries) unless the client confirmed `overwrite`: then the manual time replaces that part of
+    // them. Entries waiting for approval only replace anything once a manager approves them.
+    const clashes = await checkClashes(c, userId, start, end, { overwrite: b.overwrite === true });
     const needsApproval = orgSettings(c.get('org')).manualTimeApproval && !isManager(me);
     const id = uid();
     const now = nowIso();
-    await db.run(
-      `INSERT INTO time_entries (id, org_id, user_id, project_id, card_id, start_at, end_at, source, status, note, reviewed_by, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 'manual', ?, ?, ?, ?, ?)`,
-      id, me.org_id, userId, projectId, card ? card.id : null, start, end, needsApproval ? 'pending' : 'approved', note, needsApproval ? null : me.id, now, now
-    );
+    await db.batch([
+      ...(needsApproval ? [] : replaceStatements(clashes, start, end)),
+      [`INSERT INTO time_entries (id, org_id, user_id, project_id, card_id, start_at, end_at, source, status, note, reviewed_by, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, 'manual', ?, ?, ?, ?, ?)`,
+        [id, me.org_id, userId, projectId, card ? card.id : null, start, end, needsApproval ? 'pending' : 'approved', note, needsApproval ? null : me.id, now, now]],
+    ]);
     return c.json(decorate(await getEntry(c, id)), 201);
   });
 
@@ -117,10 +190,15 @@ export function entryRoutes() {
     const manager = isManager(me);
     const sets = [];
     const params = [];
+    let replace = [];
     if (b.status !== undefined) {
       requireManager(me);
       if (!['approved', 'rejected'].includes(b.status)) throw new HttpError(400, 'status must be approved or rejected');
-      if (b.status === 'approved' && e.status !== 'approved') await assertNoOverlap(c, e.user_id, e.start_at, e.end_at, e.id);
+      if (b.status === 'approved' && e.status !== 'approved') {
+        // Approving time that clashes needs the same confirmation as adding it.
+        const clashes = await checkClashes(c, e.user_id, e.start_at, e.end_at, { exceptId: e.id, overwrite: b.overwrite === true });
+        replace = replaceStatements(clashes, e.start_at, e.end_at);
+      }
       sets.push('status = ?', 'reviewed_by = ?');
       params.push(b.status, me.id);
     }
@@ -130,7 +208,7 @@ export function entryRoutes() {
       const start = b.start_at !== undefined ? toIso(b.start_at, 'start_at') : e.start_at;
       const end = b.end_at !== undefined ? toIso(b.end_at, 'end_at') : e.end_at;
       if (end <= start) throw new HttpError(400, 'End time must be after start time');
-      await assertNoOverlap(c, e.user_id, start, end, e.id);
+      await checkClashes(c, e.user_id, start, end, { exceptId: e.id });
       sets.push('start_at = ?', 'end_at = ?');
       params.push(start, end);
     }
@@ -152,7 +230,7 @@ export function entryRoutes() {
     if (!sets.length) throw new HttpError(400, 'Nothing to update');
     sets.push('updated_at = ?');
     params.push(nowIso());
-    const stmts = [[`UPDATE time_entries SET ${sets.join(', ')} WHERE id = ?`, [...params, e.id]]];
+    const stmts = [...replace, [`UPDATE time_entries SET ${sets.join(', ')} WHERE id = ?`, [...params, e.id]]];
     if (b.project_id !== undefined) stmts.push(['UPDATE activity SET project_id = ? WHERE entry_id = ?', [projectId, e.id]]);
     await c.get('db').batch(stmts);
     return c.json(decorate(await getEntry(c, e.id)));
@@ -219,31 +297,11 @@ export function entryRoutes() {
     if (entries.some((e) => e.id === member.current_entry_id)) {
       throw new HttpError(409, 'This range includes the running timer. Stop the timer first, then delete.');
     }
-    const now = nowIso();
-    const stmts = [];
     let removedSeconds = 0;
     for (const e of entries) {
       removedSeconds += (Math.min(Date.parse(e.end_at), Date.parse(to)) - Math.max(Date.parse(e.start_at), Date.parse(from))) / 1000;
-      const keepHead = e.start_at < from;
-      const keepTail = e.end_at > to;
-      if (keepHead && keepTail) {
-        const tailId = uid();
-        stmts.push(
-          [`INSERT INTO time_entries (id, org_id, user_id, project_id, card_id, start_at, end_at, source, status, note, reviewed_by, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-            [tailId, e.org_id, e.user_id, e.project_id, e.card_id, to, e.end_at, e.source, e.status, e.note, e.reviewed_by, e.created_at, now]],
-          ['UPDATE time_entries SET end_at = ?, updated_at = ? WHERE id = ?', [from, now, e.id]],
-          ['UPDATE activity SET entry_id = ? WHERE entry_id = ? AND minute_at >= ?', [tailId, e.id, to]],
-          ['UPDATE screenshots SET entry_id = ? WHERE entry_id = ? AND taken_at >= ?', [tailId, e.id, to]],
-        );
-      } else if (keepHead) {
-        stmts.push(['UPDATE time_entries SET end_at = ?, updated_at = ? WHERE id = ?', [from, now, e.id]]);
-      } else if (keepTail) {
-        stmts.push(['UPDATE time_entries SET start_at = ?, updated_at = ? WHERE id = ?', [to, now, e.id]]);
-      } else {
-        stmts.push(['DELETE FROM time_entries WHERE id = ?', [e.id]]);
-      }
     }
+    const stmts = trimStatements(entries, from, to);
     stmts.push(['DELETE FROM activity WHERE user_id = ? AND minute_at >= ? AND minute_at < ?', [member.id, from, to]]);
     const shots = await db.all('SELECT id, file FROM screenshots WHERE user_id = ? AND taken_at >= ? AND taken_at < ?', member.id, from, to);
     stmts.push(['DELETE FROM screenshots WHERE user_id = ? AND taken_at >= ? AND taken_at < ?', [member.id, from, to]]);

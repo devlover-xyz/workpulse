@@ -1,9 +1,9 @@
 {
-  "build" : 24,
-  "notes" : "Work reminder: a notification each time you've tracked another hour today (interval in the ⋯ menu)",
-  "publishedAt" : "2026-12-15T08:59:31.600Z",
-  "sha256" : "6fd24af98c168310ed69e07b7b7b840aee955ee41a87ba1cd0e8735f095429d0",
-  "signature" : "oxdQ+k9+g06GRQqcP6ZxNzeyocrldaxaUXX77h6CUWjIUiRMrXYSJTl/Cfax1RS6PICY9uHCycXM/IKz2/kRDQ==",
-  "url" : "https://workpulse.amanahworks.com/downloads/WorkPulse-1.5.6.zip",
-  "version" : "1.5.6"
+  "build" : 25,
+  "notes" : "Manual time can replace time that overlaps it, after you confirm",
+  "publishedAt" : "2026-12-15T10:41:01.889Z",
+  "sha256" : "d03a85a6ab0376ff11ee5253aed4e5389dee83f7f8145d21b51d90a5c91eb7e6",
+  "signature" : "j4Gem4HhVrpnAN+t62uPlgSvdDskVKo60WFvxbiosbboYEmGl2AmXCIHPoBNab4F74/vtlmkFdnoXV6BnUQ9CA==",
+  "url" : "https://workpulse.amanahworks.com/downloads/WorkPulse-1.5.7.zip",
+  "version" : "1.5.7"
 }

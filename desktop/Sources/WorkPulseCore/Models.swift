@@ -94,16 +94,32 @@ public struct EntryBody: Codable, Equatable, Sendable {
     }
 }
 
-/// A manual time entry (POST /entries). The server requires a note and rejects overlaps.
+/// A manual time entry (POST /entries). The server requires a note and refuses time that clashes
+/// with other entries unless `overwrite` confirms replacing that part of them.
 public struct ManualEntryBody: Codable, Equatable, Sendable {
     public var projectId: String?
     public var startAt: String
     public var endAt: String
     public var note: String
-    public init(projectId: String?, startAt: String, endAt: String, note: String) {
-        self.projectId = projectId; self.startAt = startAt; self.endAt = endAt; self.note = note
+    public var overwrite: Bool
+    public init(projectId: String?, startAt: String, endAt: String, note: String, overwrite: Bool = false) {
+        self.projectId = projectId; self.startAt = startAt; self.endAt = endAt; self.note = note; self.overwrite = overwrite
     }
-    enum CodingKeys: String, CodingKey { case projectId = "project_id", startAt = "start_at", endAt = "end_at", note }
+    enum CodingKeys: String, CodingKey { case projectId = "project_id", startAt = "start_at", endAt = "end_at", note, overwrite }
+}
+
+/// An existing entry that manual time would replace part of.
+public struct EntryConflict: Codable, Equatable, Sendable, Identifiable {
+    public let id: String
+    public let startAt: String
+    public let endAt: String
+    /// "tracker" | "manual"
+    public let source: String
+    public let status: String?
+    public let projectName: String?
+    enum CodingKeys: String, CodingKey {
+        case id, source, status, startAt = "start_at", endAt = "end_at", projectName = "project_name"
+    }
 }
 
 public struct ActivitySample: Codable, Equatable, Sendable {

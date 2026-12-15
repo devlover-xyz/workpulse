@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useSession } from '../App.jsx';
 import { api } from '../lib/api.js';
-import { localDateStr } from '../lib/time.js';
+import { fmtTime, localDateStr } from '../lib/time.js';
 import { ErrorBox, Modal, useMembers } from './ui.jsx';
 
 /** Adds a manual time entry. Used from Timesheets and Timeline. */
@@ -20,7 +20,9 @@ export default function ManualTimeModal({ projects, defaultUser, defaultDate, de
   const [cards, setCards] = useState([]);
   const [error, setError] = useState(null);
   const [saving, setSaving] = useState(false);
-  const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
+  /** Existing entries the time clashes with: shown for confirmation before they are replaced. */
+  const [conflicts, setConflicts] = useState(null);
+  const set = (k) => (e) => { setConflicts(null); setForm({ ...form, [k]: e.target.value }); };
 
   // Cards of the chosen project's board, so the time can be logged against a task.
   useEffect(() => {
@@ -32,8 +34,8 @@ export default function ManualTimeModal({ projects, defaultUser, defaultDate, de
     return () => { cancelled = true; };
   }, [form.project_id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  async function submit(e) {
-    e.preventDefault();
+  async function submit(e, overwrite = false) {
+    e?.preventDefault();
     setError(null);
     setSaving(true);
     try {
@@ -46,11 +48,13 @@ export default function ManualTimeModal({ projects, defaultUser, defaultDate, de
           start_at: new Date(`${form.date}T${form.start}`).toISOString(),
           end_at: new Date(`${form.date}T${form.end}`).toISOString(),
           note: form.note,
+          overwrite,
         },
       });
       onSaved(entry);
     } catch (err) {
-      setError(err.message);
+      if (err.data?.code === 'overlap') setConflicts(err.data.conflicts);
+      else setError(err.message);
       setSaving(false);
     }
   }
@@ -94,9 +98,29 @@ export default function ManualTimeModal({ projects, defaultUser, defaultDate, de
             ? 'Manual time is sent to your manager for approval before it counts.'
             : 'Manual time is approved automatically and counts right away.'}
         </p>
+        {conflicts && (
+          <div className="alert warning" role="alert">
+            <strong>This time overlaps with existing time.</strong> Replace it? The overlapping part of
+            {conflicts.length === 1 ? ' this entry' : ' these entries'} is removed{needsApproval ? ' once your manager approves' : ''}:
+            <ul>
+              {conflicts.map((c) => (
+                <li key={c.id}>
+                  {fmtTime(c.start_at)}–{fmtTime(c.end_at)} · {c.source === 'tracker' ? 'tracked' : 'manual'}
+                  {c.project_name ? ` · ${c.project_name}` : ''}{c.status === 'pending' ? ' · pending' : ''}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         <div className="modal-foot">
           <button type="button" className="btn ghost" onClick={onClose}>Cancel</button>
-          <button className="btn primary" disabled={saving}>{saving ? 'Saving…' : 'Save time'}</button>
+          {conflicts ? (
+            <button type="button" className="btn danger" disabled={saving} onClick={() => submit(null, true)}>
+              {saving ? 'Saving…' : 'Replace existing time'}
+            </button>
+          ) : (
+            <button className="btn primary" disabled={saving}>{saving ? 'Saving…' : 'Save time'}</button>
+          )}
         </div>
       </form>
     </Modal>

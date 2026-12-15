@@ -27,7 +27,7 @@ test('member requests manual time, manager approves it and it counts in reports'
   await expect(member.getByText('Workshop at client office')).toBeVisible();
   await expect(member.locator('.badge', { hasText: 'pending' })).toBeVisible();
 
-  // Overlapping request is refused
+  // Overlapping time asks before replacing what is there
   await member.getByRole('button', { name: '+ Add manual time' }).click();
   dialog = member.getByRole('dialog', { name: 'Add manual time' });
   await dialog.getByLabel('Date').fill(yesterday);
@@ -35,7 +35,8 @@ test('member requests manual time, manager approves it and it counts in reports'
   await dialog.getByLabel('End').fill('12:00');
   await dialog.getByLabel('Reason / note').fill('Overlap');
   await dialog.getByRole('button', { name: 'Save time' }).click();
-  await expect(dialog.getByRole('alert')).toHaveText('This time overlaps with an existing entry');
+  await expect(dialog.getByRole('alert')).toContainText('This time overlaps with existing time');
+  await expect(dialog.getByRole('button', { name: 'Replace existing time' })).toBeVisible();
   await dialog.getByRole('button', { name: 'Cancel' }).click();
 
   // Manager reviews

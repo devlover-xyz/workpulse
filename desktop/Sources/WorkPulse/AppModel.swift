@@ -308,9 +308,11 @@ final class AppModel: ObservableObject {
     /// Adds time worked away from the computer (a meeting, a call from the phone) on `day`
     /// between the clock times of `from` and `to`. Needs the server: manual time is not queued.
     @discardableResult
-    func addManualTime(projectId: String?, day: Date, from: Date, to: Date, note: String) async -> ManualTimeResult {
-        let result = await sendManualTime(projectId: projectId, day: day, from: from, to: to, note: note)
-        if case .failed = result {} else {
+    func addManualTime(projectId: String?, day: Date, from: Date, to: Date, note: String, overwrite: Bool = false) async -> ManualTimeResult {
+        let result = await sendManualTime(projectId: projectId, day: day, from: from, to: to, note: note, overwrite: overwrite)
+        switch result {
+        case .failed, .overlaps: break
+        default:
             manualNotice = result
             manualFormOpen = false
             let shown = result
@@ -322,7 +324,7 @@ final class AppModel: ObservableObject {
         return result
     }
 
-    private func sendManualTime(projectId: String?, day: Date, from: Date, to: Date, note: String) async -> ManualTimeResult {
+    private func sendManualTime(projectId: String?, day: Date, from: Date, to: Date, note: String, overwrite: Bool) async -> ManualTimeResult {
         guard let api, let tracker else { return .failed("Sign in first") }
         let cal = Calendar.current
         func at(_ time: Date) -> Date? {
@@ -340,7 +342,7 @@ final class AppModel: ObservableObject {
         }
         let project = projectId.flatMap { $0.isEmpty ? nil : $0 }
         let body = ManualEntryBody(projectId: project, startAt: ISO.string(start.timeIntervalSince1970),
-                                   endAt: ISO.string(end.timeIntervalSince1970), note: String(text.prefix(500)))
+                                   endAt: ISO.string(end.timeIntervalSince1970), note: String(text.prefix(500)), overwrite: overwrite)
         do {
             let status = try await api.addManualEntry(body)
             await tracker.loadTotalsFromServer()
@@ -351,6 +353,8 @@ final class AppModel: ObservableObject {
         } catch let err as APIError where err.status == 401 {
             await logout(reason: err.message)
             return .failed(err.message)
+        } catch let err as APIError where err.conflicts != nil {
+            return .overlaps(err.conflicts ?? [])
         } catch {
             return .failed(error.localizedDescription)
         }
@@ -390,6 +394,8 @@ enum ManualTimeResult: Equatable {
     case added(seconds: Int, project: String?)
     case pending(seconds: Int, project: String?)
     case failed(String)
+    /// The time clashes with these entries; sending again with `overwrite` replaces that part.
+    case overlaps([EntryConflict])
 }
 
 enum Format {

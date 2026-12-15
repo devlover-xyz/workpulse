@@ -17,6 +17,8 @@ final class AutomationHook {
     private var busy = false
     /// Why the last "addManual" was refused (the form shows it under the fields).
     private var manualError: String?
+    /// How many entries the last "addManual" clashed with (the form asks to replace them).
+    private var manualConflicts: Int?
 
     private let openURL: (URL) -> Void
 
@@ -47,6 +49,7 @@ final class AutomationHook {
         var from: String?
         var to: String?
         var note: String?
+        var overwrite: Bool?
     }
 
     private func poll() {
@@ -82,8 +85,11 @@ final class AutomationHook {
             let to = c.to.flatMap(ISO.parse).map { Date(timeIntervalSince1970: $0) } ?? Date()
             let project = model.projects.first { $0.name == c.project }?.id
             manualError = nil
-            if case .failed(let msg) = await model.addManualTime(projectId: project, day: from, from: from, to: to, note: c.note ?? "") {
-                manualError = msg
+            manualConflicts = nil
+            switch await model.addManualTime(projectId: project, day: from, from: from, to: to, note: c.note ?? "", overwrite: c.overwrite ?? false) {
+            case .failed(let msg): manualError = msg
+            case .overlaps(let list): manualConflicts = list.count
+            default: break
             }
         case "keep": model.resolveIdle(keep: true)
         case "discard": model.resolveIdle(keep: false)
@@ -146,6 +152,7 @@ final class AutomationHook {
             "linkNotice": model.linkNotice ?? NSNull(),
             "manualForm": model.manualFormOpen,
             "manualError": manualError ?? NSNull(),
+            "manualConflicts": manualConflicts ?? NSNull(),
             "manualNotice": {
                 switch model.manualNotice {
                 case .added: return "added"

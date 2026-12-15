@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useSession } from '../App.jsx';
-import { api, qs, screenshotUrl } from '../lib/api.js';
+import { api, qs, reviewWithOverwrite, screenshotUrl } from '../lib/api.js';
 import { addDays, localDateStr, parseLocalDate, range, fmtDuration, fmtTime, activityClass } from '../lib/time.js';
 import { Activity, Badge, Empty, ErrorBox, MemberSelect, Modal, PageHeader, Stat, useAsync, useProjects } from '../components/ui.jsx';
 import ManualTimeModal from '../components/ManualTimeModal.jsx';
@@ -118,7 +118,7 @@ export default function Timeline() {
     try { await fn(); } catch (err) { setEntryError(err.message); }
     reload();
   }
-  const reviewEntry = (e, status) => entryAction(() => api(`/entries/${e.id}`, { method: 'PATCH', body: { status } }));
+  const reviewEntry = (e, status) => entryAction(() => reviewWithOverwrite(e, status));
   const removeEntry = (e) => entryAction(() => api(`/entries/${e.id}`, { method: 'DELETE' }));
 
   async function deleteShot(s) {

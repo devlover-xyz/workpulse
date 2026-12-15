@@ -579,7 +579,7 @@ struct TrackerView: View {
             switch result {
             case .added(let s, let p): return ("Manual time added", s, p)
             case .pending(let s, let p): return ("Manual time sent for approval", s, p)
-            case .failed: return ("", 0, nil)
+            case .failed, .overlaps: return ("", 0, nil)
             }
         }()
         let pending: Bool = { if case .pending = result { return true } else { return false } }()
@@ -627,6 +627,8 @@ struct ManualTimeView: View {
     @State private var note = ""
     @State private var error: String?
     @State private var sending = false
+    /// Existing entries the time clashes with, shown for confirmation before they are replaced.
+    @State private var conflicts: [EntryConflict]?
 
     private var project: Project? { model.projects.first { $0.id == projectId } }
 
@@ -725,11 +727,12 @@ struct ManualTimeView: View {
                     Text(error).font(.system(size: 13)).foregroundStyle(Theme.danger).fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("manualError")
                 }
+                if let conflicts { overlapWarning(conflicts) }
 
                 HStack(spacing: 8) {
                     Button("Cancel") { model.manualFormOpen = false }
                         .buttonStyle(GhostButtonStyle(height: 44, alignment: .center, bordered: true, radius: 10, weight: .semibold))
-                    Button(sending ? "Adding…" : "Add time") { submit() }
+                    Button(sending ? "Adding…" : conflicts == nil ? "Add time" : "Replace time") { submit(overwrite: conflicts != nil) }
                         .buttonStyle(FilledButtonStyle(height: 44, fontSize: 14))
                         .disabled(sending || minutes <= 0 || note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
@@ -738,6 +741,30 @@ struct ManualTimeView: View {
             .padding(.bottom, 20)
         }
         .onAppear(perform: prefill)
+        // Changing the time or project asks again.
+        .onChange(of: from) { conflicts = nil }
+        .onChange(of: to) { conflicts = nil }
+        .onChange(of: day) { conflicts = nil }
+    }
+
+    private func overlapWarning(_ list: [EntryConflict]) -> some View {
+        func time(_ iso: String) -> String {
+            ISO.parse(iso).map { Date(timeIntervalSince1970: $0).formatted(date: .omitted, time: .shortened) } ?? iso
+        }
+        return VStack(alignment: .leading, spacing: 6) {
+            Text("This time overlaps with existing time").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.amber)
+            Text("Replace it? The overlapping part of \(list.count == 1 ? "this entry" : "these entries") is removed.")
+                .font(.system(size: 12)).foregroundStyle(Theme.text).fixedSize(horizontal: false, vertical: true)
+            ForEach(list) { c in
+                Text("\(time(c.startAt))–\(time(c.endAt)) · \(c.source == "tracker" ? "tracked" : "manual")\(c.projectName.map { " · \($0)" } ?? "")\(c.status == "pending" ? " · pending" : "")")
+                    .font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.text)
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.amberBg, in: RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.amberBorder))
+        .accessibilityIdentifier("manualOverlap")
     }
 
     /// Starts from the last hour on the current project, on 5-minute steps.
@@ -754,13 +781,17 @@ struct ManualTimeView: View {
         }
     }
 
-    private func submit() {
+    private func submit(overwrite: Bool) {
         error = nil
         sending = true
         Task {
-            let result = await model.addManualTime(projectId: projectId, day: day, from: from, to: to, note: note)
+            let result = await model.addManualTime(projectId: projectId, day: day, from: from, to: to, note: note, overwrite: overwrite)
             sending = false
-            if case .failed(let message) = result { error = message }
+            switch result {
+            case .failed(let message): error = message; conflicts = nil
+            case .overlaps(let list): conflicts = list
+            default: conflicts = nil
+            }
         }
     }
 }

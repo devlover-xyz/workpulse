@@ -52,7 +52,7 @@ export function createApp(resolve) {
   app.onError((err, c) => {
     const status = err instanceof HttpError ? err.status : 500;
     if (status >= 500) console.error(err);
-    return c.json({ error: status >= 500 ? 'Internal server error' : err.message }, status);
+    return c.json({ error: status >= 500 ? 'Internal server error' : err.message, ...(status < 500 && err.extra) }, status);
   });
   return app;
 }

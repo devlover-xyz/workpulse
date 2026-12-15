@@ -4,7 +4,11 @@ public struct APIError: Error, LocalizedError, Sendable {
     /// HTTP status, 0 = network failure.
     public let status: Int
     public let message: String
-    public init(status: Int, message: String) { self.status = status; self.message = message }
+    /// Manual time that clashes with other entries (409, code "overlap"): those entries.
+    public var conflicts: [EntryConflict]?
+    public init(status: Int, message: String, conflicts: [EntryConflict]? = nil) {
+        self.status = status; self.message = message; self.conflicts = conflicts
+    }
     public var retryable: Bool { status == 0 || status == 408 || status == 429 || status >= 500 }
     public var errorDescription: String? { message }
 }
@@ -36,7 +40,7 @@ public final class APIClient: TrackerAPI, @unchecked Sendable {
         session = URLSession(configuration: cfg)
     }
 
-    private struct ErrorBody: Decodable { let error: String? }
+    private struct ErrorBody: Decodable { let error: String?; let code: String?; let conflicts: [EntryConflict]? }
 
     private func send(_ method: String, _ path: String, body: Data?) async throws -> Data {
         guard let url = URL(string: "\(baseURL)/api\(path)") else { throw APIError(status: 0, message: "Invalid server URL") }
@@ -54,8 +58,9 @@ public final class APIClient: TrackerAPI, @unchecked Sendable {
         }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(status) else {
-            let msg = (try? JSONDecoder().decode(ErrorBody.self, from: data))?.error ?? "Request failed (\(status))"
-            throw APIError(status: status, message: msg)
+            let body = try? JSONDecoder().decode(ErrorBody.self, from: data)
+            throw APIError(status: status, message: body?.error ?? "Request failed (\(status))",
+                           conflicts: body?.code == "overlap" ? body?.conflicts ?? [] : nil)
         }
         return data
     }

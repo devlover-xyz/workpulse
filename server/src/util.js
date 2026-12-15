@@ -1,7 +1,9 @@
 export class HttpError extends Error {
-  constructor(status, message) {
+  /** `extra` is merged into the JSON error body (e.g. the entries a manual time clashes with). */
+  constructor(status, message, extra) {
     super(message);
     this.status = status;
+    this.extra = extra;
   }
 }
 

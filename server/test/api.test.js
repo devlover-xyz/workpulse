@@ -506,6 +506,63 @@ test('manual time: needs a note, cannot overlap, requires approval when enabled,
   await call('PATCH', '/org', { token: owner.token, body: { settings: { manualTimeApproval: false } } });
 });
 
+test('manual time can overwrite clashing time after confirmation; approval does the same', async () => {
+  const day = Date.parse('2026-11-12T00:00:00.000Z');
+  const at = (h, m = 0) => iso(day + h * H + m * 60000);
+  const range = '?from=2026-11-12T00:00:00.000Z&to=2026-11-13T00:00:00.000Z';
+  const entries = async () => (await call('GET', `/entries${range}&user_id=${member.user.id}`, { token: owner.token })).data
+    .filter((e) => e.status !== 'rejected')
+    .map((e) => `${e.source} ${e.start_at.slice(11, 16)}-${e.end_at.slice(11, 16)}`).sort();
+
+  // Tracked 10:00-11:40 with activity each minute.
+  const tracked = randomUUID();
+  await call('PUT', `/tracker/entries/${tracked}`, { token: member.token, body: { project_id: projectA.id, start_at: at(10), end_at: at(11, 40), running: false } });
+  const samples = Array.from({ length: 100 }, (_, i) => ({ minute_at: at(10, i), entry_id: tracked, project_id: projectA.id, total_seconds: 60, active_seconds: 60 }));
+  await call('POST', '/tracker/activity', { token: member.token, body: { samples } });
+
+  // Manual 10:30-11:50: refused first, listing what it clashes with.
+  const body = { project_id: projectB.id, start_at: at(10, 30), end_at: at(11, 50), note: 'Workshop' };
+  const refused = await call('POST', '/entries', { token: member.token, body });
+  assert.equal(refused.status, 409);
+  assert.equal(refused.data.code, 'overlap');
+  assert.deepEqual(refused.data.conflicts.map((e) => e.id), [tracked]);
+  assert.deepEqual(await entries(), ['tracker 10:00-11:40']);
+
+  // Confirmed: the tracked entry keeps 10:00-10:30, the manual time takes 10:30-11:50.
+  const saved = await call('POST', '/entries', { token: member.token, body: { ...body, overwrite: true } });
+  assert.equal(saved.status, 201);
+  assert.deepEqual(await entries(), ['manual 10:30-11:50', 'tracker 10:00-10:30']);
+  const tl = await call('GET', `/timeline${range}&user_id=${member.user.id}`, { token: owner.token });
+  assert.equal(tl.data.activity.filter((a) => a.entry_id === tracked).length, 30, 'activity in the replaced part is gone');
+
+  // In the middle of an entry: it is split around the manual time.
+  const s2 = await call('POST', '/entries', { token: member.token, body: { start_at: at(11), end_at: at(11, 20), note: 'Call', overwrite: true } });
+  assert.equal(s2.status, 201);
+  assert.deepEqual(await entries(), ['manual 10:30-11:00', 'manual 11:00-11:20', 'manual 11:20-11:50', 'tracker 10:00-10:30']);
+
+  // The running timer is never overwritten.
+  const running = randomUUID();
+  await call('PUT', `/tracker/entries/${running}`, { token: member.token, body: { start_at: at(13), end_at: at(14), running: true } });
+  await call('POST', '/tracker/heartbeat', { token: member.token, body: { current_entry_id: running } });
+  const onTimer = await call('POST', '/entries', { token: member.token, body: { start_at: at(13, 30), end_at: at(14), note: 'x', overwrite: true } });
+  assert.equal(onTimer.status, 409);
+  assert.equal(onTimer.data.code, undefined);
+  await call('PUT', `/tracker/entries/${running}`, { token: member.token, body: { start_at: at(13), end_at: at(14), running: false } });
+
+  // With approval on, a pending entry replaces nothing until a manager approves with overwrite.
+  await call('PATCH', '/org', { token: owner.token, body: { settings: { manualTimeApproval: true } } });
+  const pending = await call('POST', '/entries', { token: member.token, body: { start_at: at(9, 30), end_at: at(10, 15), note: 'Early', overwrite: true } });
+  assert.equal(pending.data.status, 'pending');
+  assert.deepEqual((await entries()).filter((e) => e.startsWith('tracker')), ['tracker 10:00-10:30', 'tracker 13:00-14:00']);
+  const approve = await call('PATCH', `/entries/${pending.data.id}`, { token: owner.token, body: { status: 'approved' } });
+  assert.equal(approve.status, 409);
+  assert.equal(approve.data.code, 'overlap');
+  const approved = await call('PATCH', `/entries/${pending.data.id}`, { token: owner.token, body: { status: 'approved', overwrite: true } });
+  assert.equal(approved.data.status, 'approved');
+  assert.deepEqual(await entries(), ['manual 09:30-10:15', 'manual 10:30-11:00', 'manual 11:00-11:20', 'manual 11:20-11:50', 'tracker 10:15-10:30', 'tracker 13:00-14:00']);
+  await call('PATCH', '/org', { token: owner.token, body: { settings: { manualTimeApproval: false } } });
+});
+
 test('report day buckets respect the client timezone', async () => {
   // 2026-11-10 23:00Z..01:00Z next day for Max, in UTC+7 (tz=-420) that is all on 2026-11-11.
   const entryId = randomUUID();
