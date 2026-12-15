@@ -1,5 +1,3 @@
-import { fmtTime } from './time.js';
-
 const TOKEN_KEY = 'workpulse_token';
 
 export const auth = {
@@ -57,19 +55,16 @@ export async function download(path, filename) {
 }
 
 /**
- * Approves or rejects a manual entry. Approving time that clashes with other entries asks the
- * manager first, then replaces the overlapping part of them.
+ * Approves or rejects a manual entry. Approving time that overlaps other entries first asks
+ * `confirmOverlap(entry, conflicts)` (resolves true to go ahead), then replaces the overlap.
  */
-export async function reviewWithOverwrite(entry, status) {
+export async function reviewWithOverwrite(entry, status, confirmOverlap) {
   const patch = (overwrite) => api(`/entries/${entry.id}`, { method: 'PATCH', body: { status, overwrite } });
   try {
     return await patch(false);
   } catch (err) {
     if (err.data?.code !== 'overlap') throw err;
-    const list = err.data.conflicts
-      .map((e) => `• ${fmtTime(e.start_at)}–${fmtTime(e.end_at)} ${e.source === 'tracker' ? 'tracked' : 'manual'}${e.project_name ? ` (${e.project_name})` : ''}`)
-      .join('\n');
-    if (!window.confirm(`This time overlaps with existing time:\n${list}\n\nApprove it and replace the overlapping part?`)) return null;
+    if (!(await confirmOverlap(entry, err.data.conflicts))) return null;
     return patch(true);
   }
 }

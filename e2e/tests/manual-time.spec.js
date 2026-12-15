@@ -35,7 +35,9 @@ test('member requests manual time, manager approves it and it counts in reports'
   await dialog.getByLabel('End').fill('12:00');
   await dialog.getByLabel('Reason / note').fill('Overlap');
   await dialog.getByRole('button', { name: 'Save time' }).click();
-  await expect(dialog.getByRole('alert')).toContainText('This time overlaps with existing time');
+  await expect(dialog.getByRole('alert')).toContainText('This time overlaps with time already recorded');
+  await expect(dialog.getByTestId('overlap-preview')).toContainText('your manual time → added');
+  if (process.env.WEB_SHOTS) await dialog.getByRole('alert').screenshot({ path: `${process.env.WEB_SHOTS}/manual-overlap.png` });
   await expect(dialog.getByRole('button', { name: 'Replace existing time' })).toBeVisible();
   await dialog.getByRole('button', { name: 'Cancel' }).click();
 

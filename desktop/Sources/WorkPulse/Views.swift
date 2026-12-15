@@ -629,6 +629,10 @@ struct ManualTimeView: View {
     @State private var sending = false
     /// Existing entries the time clashes with, shown for confirmation before they are replaced.
     @State private var conflicts: [EntryConflict]?
+    @State private var formHeight: CGFloat = 500
+
+    /// Leaves room for the menu bar and the header above the fields.
+    private static var maxFormHeight: CGFloat { max(300, (NSScreen.main?.visibleFrame.height ?? 800) - 110) }
 
     private var project: Project? { model.projects.first { $0.id == projectId } }
 
@@ -656,6 +660,7 @@ struct ManualTimeView: View {
             }
             .padding(EdgeInsets(top: 18, leading: 14, bottom: 14, trailing: 20))
 
+            ScrollView(.vertical) {
             VStack(alignment: .leading, spacing: 14) {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Project").font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.textMuted)
@@ -739,6 +744,13 @@ struct ManualTimeView: View {
             }
             .padding(.horizontal, 20)
             .padding(.bottom, 20)
+            .background(GeometryReader { g in Color.clear.preference(key: FormHeightKey.self, value: g.size.height) })
+            }
+            // The overlap picture makes the form tall: on a small screen it scrolls instead of
+            // running off the bottom.
+            .scrollBounceBehavior(.basedOnSize)
+            .frame(height: min(formHeight, Self.maxFormHeight))
+            .onPreferenceChange(FormHeightKey.self) { formHeight = $0 }
         }
         .onAppear(perform: prefill)
         // Changing the time or project asks again.
@@ -748,16 +760,11 @@ struct ManualTimeView: View {
     }
 
     private func overlapWarning(_ list: [EntryConflict]) -> some View {
-        func time(_ iso: String) -> String {
-            ISO.parse(iso).map { Date(timeIntervalSince1970: $0).formatted(date: .omitted, time: .shortened) } ?? iso
-        }
-        return VStack(alignment: .leading, spacing: 6) {
-            Text("This time overlaps with existing time").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.amber)
-            Text("Replace it? The overlapping part of \(list.count == 1 ? "this entry" : "these entries") is removed.")
-                .font(.system(size: 12)).foregroundStyle(Theme.text).fixedSize(horizontal: false, vertical: true)
-            ForEach(list) { c in
-                Text("\(time(c.startAt))–\(time(c.endAt)) · \(c.source == "tracker" ? "tracked" : "manual")\(c.projectName.map { " · \($0)" } ?? "")\(c.status == "pending" ? " · pending" : "")")
-                    .font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.text)
+        VStack(alignment: .leading, spacing: 8) {
+            Text("This time overlaps with time already recorded").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.amber)
+            Text("Saving it replaces the overlapping part:").font(.system(size: 12)).foregroundStyle(Theme.text)
+            if let (start, end) = clockRange() {
+                OverlapPreview(plan: OverlapPlan(start: start, end: end, conflicts: list))
             }
         }
         .padding(12)
@@ -765,6 +772,17 @@ struct ManualTimeView: View {
         .background(Theme.amberBg, in: RoundedRectangle(cornerRadius: 12))
         .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.amberBorder))
         .accessibilityIdentifier("manualOverlap")
+    }
+
+    /// The chosen day at the From / To clock times, as Unix seconds.
+    private func clockRange() -> (Double, Double)? {
+        let cal = Calendar.current
+        func at(_ time: Date) -> Double? {
+            let t = cal.dateComponents([.hour, .minute], from: time)
+            return cal.date(bySettingHour: t.hour ?? 0, minute: t.minute ?? 0, second: 0, of: day)?.timeIntervalSince1970
+        }
+        guard let a = at(from), let b = at(to), b > a else { return nil }
+        return (a, b)
     }
 
     /// Starts from the last hour on the current project, on 5-minute steps.
@@ -793,6 +811,154 @@ struct ManualTimeView: View {
             default: conflicts = nil
             }
         }
+    }
+}
+
+private struct FormHeightKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
+
+/// Before / after picture of manual time over recorded time: two bars on the same time scale,
+/// then what happens to each entry in words, and the total.
+struct OverlapPreview: View {
+    let plan: OverlapPlan
+
+    private static func time(_ t: Double) -> String {
+        Date(timeIntervalSince1970: t).formatted(date: .omitted, time: .shortened)
+    }
+    private static func range(_ s: OverlapPlan.Span) -> String { "\(time(s.start))–\(time(s.end))" }
+    private static func color(_ source: String) -> Color {
+        switch source {
+        case "tracker": return Color(hex: "#6B7280")
+        case "new": return Theme.accent
+        default: return Color(hex: "#3B82F6")
+        }
+    }
+    private static func kind(_ source: String) -> String { source == "tracker" ? "tracked" : "manual" }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Now").font(.system(size: 11)).foregroundStyle(Theme.textMuted)
+                bar { width in
+                    ForEach(plan.changes) { c in segment(c.span, Self.color(c.entry.source), width) }
+                    ForEach(plan.changes) { c in hatch(c.replaced, width) }
+                    ForEach(plan.changes) { c in label(c.span, width) }
+                }
+                Text("After saving").font(.system(size: 11)).foregroundStyle(Theme.textMuted).padding(.top, 2)
+                bar { width in
+                    ForEach(Array(plan.after.enumerated()), id: \.offset) { _, p in
+                        segment(p.span, Self.color(p.source), width)
+                        label(p.span, width)
+                    }
+                }
+                HStack {
+                    Text(Self.time(plan.from))
+                    Spacer()
+                    Text(Self.time(plan.to))
+                }
+                .font(.system(size: 10)).foregroundStyle(Theme.textMuted)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Before and after saving")
+
+            HStack(spacing: 10) {
+                legend(Self.color("tracker"), "Tracked")
+                legend(Self.color("manual"), "Manual")
+                legend(Theme.accent, "Yours")
+                HStack(spacing: 4) {
+                    HatchShape().fill(Color.red.opacity(0.85)).frame(width: 9, height: 9)
+                        .background(Color.red.opacity(0.3)).clipShape(RoundedRectangle(cornerRadius: 2))
+                    Text("Replaced")
+                }
+            }
+            .font(.system(size: 10)).foregroundStyle(Theme.textMuted)
+
+            VStack(alignment: .leading, spacing: 3) {
+                ForEach(plan.changes) { c in
+                    Text(changeLine(c)).fixedSize(horizontal: false, vertical: true)
+                }
+                Text("**\(Self.range(plan.new))** your manual time → added")
+            }
+            .font(.system(size: 12)).foregroundStyle(Theme.text)
+
+            Text("Total for this period: **\(Format.duration(Int(plan.secondsBefore)))** now → **\(Format.duration(Int(plan.secondsAfter)))** after saving. The \(Format.duration(Int(plan.secondsReplaced))) that overlaps is counted once, as manual time.")
+                .font(.system(size: 12)).foregroundStyle(Theme.textSoft).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func changeLine(_ c: OverlapPlan.Change) -> AttributedString {
+        let head = "**\(Self.range(c.span))** \(Self.kind(c.entry.source))\(c.entry.projectName.map { " · \($0)" } ?? "")\(c.entry.status == "pending" ? " · pending" : "") → "
+        let tail: String
+        switch c.result {
+        case .removed: tail = "removed (fully covered)"
+        case .trimmed: tail = "keeps **\(Self.range(c.keep[0]))**"
+        case .split: tail = "split into **\(Self.range(c.keep[0]))** and **\(Self.range(c.keep[1]))**"
+        }
+        return (try? AttributedString(markdown: head + tail)) ?? AttributedString(head + tail)
+    }
+
+    private func x(_ t: Double, _ width: CGFloat) -> CGFloat {
+        let span = max(plan.to - plan.from, 1)
+        return CGFloat((t - plan.from) / span) * width
+    }
+
+    private func bar<C: View>(@ViewBuilder _ content: @escaping (CGFloat) -> C) -> some View {
+        GeometryReader { geo in
+            ZStack(alignment: .topLeading) { content(geo.size.width) }
+        }
+        .frame(height: 20)
+        .background(Theme.surface)
+        .clipShape(RoundedRectangle(cornerRadius: 5))
+        .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Theme.borderStrong))
+    }
+
+    private func segment(_ s: OverlapPlan.Span, _ color: Color, _ width: CGFloat) -> some View {
+        Rectangle().fill(color).frame(width: max(1, x(s.end, width) - x(s.start, width)), height: 20).offset(x: x(s.start, width))
+    }
+
+    private func hatch(_ s: OverlapPlan.Span, _ width: CGFloat) -> some View {
+        HatchShape().fill(Color.red.opacity(0.85))
+            .background(Color.red.opacity(0.3))
+            .frame(width: max(1, x(s.end, width) - x(s.start, width)), height: 20).clipped()
+            .offset(x: x(s.start, width))
+    }
+
+    /// The time range inside the bar, when it fits (the list below always has it).
+    @ViewBuilder
+    private func label(_ s: OverlapPlan.Span, _ width: CGFloat) -> some View {
+        let w = x(s.end, width) - x(s.start, width)
+        if w >= 110 {
+            Text(Self.range(s)).font(.system(size: 10, weight: .semibold)).foregroundStyle(.white)
+                .shadow(color: .black.opacity(0.6), radius: 1, y: 1).lineLimit(1)
+                .frame(width: w, height: 20).offset(x: x(s.start, width))
+        }
+    }
+
+    private func legend(_ color: Color, _ text: String) -> some View {
+        HStack(spacing: 4) {
+            RoundedRectangle(cornerRadius: 2).fill(color).frame(width: 9, height: 9)
+            Text(text)
+        }
+    }
+}
+
+/// Diagonal stripes, for the part of an entry that gets replaced.
+struct HatchShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        var p = Path()
+        let step: CGFloat = 6
+        var x = -rect.height
+        while x < rect.width {
+            p.move(to: CGPoint(x: x, y: rect.height))
+            p.addLine(to: CGPoint(x: x + rect.height, y: 0))
+            p.addLine(to: CGPoint(x: x + rect.height + step / 2, y: 0))
+            p.addLine(to: CGPoint(x: x + step / 2, y: rect.height))
+            p.closeSubpath()
+            x += step
+        }
+        return p
     }
 }
 

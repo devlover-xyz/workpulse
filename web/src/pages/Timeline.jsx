@@ -5,6 +5,7 @@ import { api, qs, reviewWithOverwrite, screenshotUrl } from '../lib/api.js';
 import { addDays, localDateStr, parseLocalDate, range, fmtDuration, fmtTime, activityClass } from '../lib/time.js';
 import { Activity, Badge, Empty, ErrorBox, MemberSelect, Modal, PageHeader, Stat, useAsync, useProjects } from '../components/ui.jsx';
 import ManualTimeModal from '../components/ManualTimeModal.jsx';
+import { useApproveOverlap } from '../components/ApproveOverlap.jsx';
 
 const SLOT = 10 * 60 * 1000;
 const DAY = 24 * 3600 * 1000;
@@ -118,7 +119,8 @@ export default function Timeline() {
     try { await fn(); } catch (err) { setEntryError(err.message); }
     reload();
   }
-  const reviewEntry = (e, status) => entryAction(() => reviewWithOverwrite(e, status));
+  const [askOverlap, overlapModal] = useApproveOverlap();
+  const reviewEntry = (e, status) => entryAction(() => reviewWithOverwrite(e, status, askOverlap));
   const removeEntry = (e) => entryAction(() => api(`/entries/${e.id}`, { method: 'DELETE' }));
 
   async function deleteShot(s) {
@@ -129,6 +131,7 @@ export default function Timeline() {
 
   return (
     <>
+      {overlapModal}
       <PageHeader title="Timeline" subtitle="Time, activity, screenshots and apps for a single day">
         <MemberSelect value={userId} onChange={(v) => update({ user: v })} />
         <div className="date-nav">

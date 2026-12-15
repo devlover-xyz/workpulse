@@ -4,6 +4,7 @@ import { api, qs, reviewWithOverwrite } from '../lib/api.js';
 import { addDays, localDateStr, range, weekStart, fmtDate, fmtDuration, fmtTime } from '../lib/time.js';
 import { Activity, Badge, Empty, ErrorBox, MemberSelect, PageHeader, useAsync, useProjects } from '../components/ui.jsx';
 import ManualTimeModal from '../components/ManualTimeModal.jsx';
+import { useApproveOverlap } from '../components/ApproveOverlap.jsx';
 
 const STATUS_TONE = { approved: 'green', pending: 'amber', rejected: 'red' };
 
@@ -36,12 +37,14 @@ export default function Timesheets() {
     setError(null);
     try { await fn(); reloadAll(); } catch (err) { setError(err.message); }
   }
-  const review = (e, status) => act(() => reviewWithOverwrite(e, status));
+  const [askOverlap, overlapModal] = useApproveOverlap();
+  const review = (e, status) => act(() => reviewWithOverwrite(e, status, askOverlap));
   const remove = (e) => act(() => api(`/entries/${e.id}`, { method: 'DELETE' }));
   const canDelete = (e) => isManager || (e.source === 'manual' && e.status !== 'approved');
 
   return (
     <>
+      {overlapModal}
       <PageHeader title="Timesheets" subtitle="Weekly time entries, manual time and approvals">
         <MemberSelect value={userId} onChange={setUserId} />
         <div className="date-nav">

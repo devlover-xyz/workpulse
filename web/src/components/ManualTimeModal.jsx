@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useSession } from '../App.jsx';
 import { api } from '../lib/api.js';
-import { fmtTime, localDateStr } from '../lib/time.js';
+import { localDateStr } from '../lib/time.js';
+import OverlapPreview from './OverlapPreview.jsx';
 import { ErrorBox, Modal, useMembers } from './ui.jsx';
 
 /** Adds a manual time entry. Used from Timesheets and Timeline. */
@@ -100,16 +101,13 @@ export default function ManualTimeModal({ projects, defaultUser, defaultDate, de
         </p>
         {conflicts && (
           <div className="alert warning" role="alert">
-            <strong>This time overlaps with existing time.</strong> Replace it? The overlapping part of
-            {conflicts.length === 1 ? ' this entry' : ' these entries'} is removed{needsApproval ? ' once your manager approves' : ''}:
-            <ul>
-              {conflicts.map((c) => (
-                <li key={c.id}>
-                  {fmtTime(c.start_at)}–{fmtTime(c.end_at)} · {c.source === 'tracker' ? 'tracked' : 'manual'}
-                  {c.project_name ? ` · ${c.project_name}` : ''}{c.status === 'pending' ? ' · pending' : ''}
-                </li>
-              ))}
-            </ul>
+            <strong>This time overlaps with time already recorded.</strong> Saving it replaces the overlapping part:
+            <OverlapPreview
+              start={new Date(`${form.date}T${form.start}`).getTime()}
+              end={new Date(`${form.date}T${form.end}`).getTime()}
+              conflicts={conflicts}
+              pendingApproval={needsApproval}
+            />
           </div>
         )}
         <div className="modal-foot">

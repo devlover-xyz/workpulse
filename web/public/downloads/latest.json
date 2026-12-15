@@ -1,9 +1,9 @@
 {
-  "build" : 25,
-  "notes" : "Manual time can replace time that overlaps it, after you confirm",
-  "publishedAt" : "2026-12-15T10:41:01.889Z",
-  "sha256" : "d03a85a6ab0376ff11ee5253aed4e5389dee83f7f8145d21b51d90a5c91eb7e6",
-  "signature" : "j4Gem4HhVrpnAN+t62uPlgSvdDskVKo60WFvxbiosbboYEmGl2AmXCIHPoBNab4F74/vtlmkFdnoXV6BnUQ9CA==",
-  "url" : "https://workpulse.amanahworks.com/downloads/WorkPulse-1.5.7.zip",
-  "version" : "1.5.7"
+  "build" : 26,
+  "notes" : "Overlapping manual time: a before/after picture shows exactly what gets replaced",
+  "publishedAt" : "2026-12-15T12:10:43.145Z",
+  "sha256" : "a5bb5e898518636c03bf5f7ccb78d822df6ba75914763e172f96ea8d520d0498",
+  "signature" : "hO0Lvessuq4+wMkEPzE/LpejTC1Raaw2LEt4UDB9UxpImHiMYMsjhAod4D2coikeX2BG2AZW+EUxseJnkVorBw==",
+  "url" : "https://workpulse.amanahworks.com/downloads/WorkPulse-1.5.8.zip",
+  "version" : "1.5.8"
 }
