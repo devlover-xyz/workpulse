@@ -208,6 +208,36 @@ struct LoginView: View {
     }
 }
 
+/// "Work reminder" row in the ⋯ menu: how often to say "you've worked 1 hour today".
+private struct WorkReminderMenu: View {
+    @ObservedObject var notifier: WorkReminderNotifier
+
+    var body: some View {
+        Menu {
+            Picker("Work reminder", selection: $notifier.intervalMinutes) {
+                ForEach(WorkReminderNotifier.choices, id: \.self) { Text(WorkReminderNotifier.label($0)).tag($0) }
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+        } label: {
+            HStack(spacing: 6) {
+                Text("Work reminder").font(.system(size: 14, weight: .medium)).foregroundStyle(Theme.text)
+                Spacer(minLength: 6)
+                Text(notifier.intervalMinutes == 0 ? "Off" : Format.duration(notifier.intervalMinutes * 60))
+                    .font(.system(size: 13)).foregroundStyle(Theme.textMuted)
+                Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).foregroundStyle(Theme.textMuted)
+            }
+            .padding(.horizontal, 12)
+            .frame(height: 40)
+            .contentShape(Rectangle())
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .help("Get a notification each time you have tracked this much more time today")
+    }
+}
+
 struct LabeledField<Content: View>: View {
     let label: String
     @ViewBuilder let content: Content
@@ -367,6 +397,7 @@ struct TrackerView: View {
                 }
                 .buttonStyle(GhostButtonStyle())
                 .disabled(model.syncing)
+                WorkReminderMenu(notifier: model.workReminder)
                 if updater.isSupported {
                     Button("Check for updates") {
                         menuOpen = false
@@ -384,7 +415,7 @@ struct TrackerView: View {
                     .buttonStyle(GhostButtonStyle(foreground: Theme.danger))
             }
             .padding(6)
-            .frame(width: 200)
+            .frame(width: 220)
             .background(Theme.surfaceRaised, in: RoundedRectangle(cornerRadius: 12))
             .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.borderStrong))
             .shadow(color: .black.opacity(0.45), radius: 16, y: 12)

@@ -53,6 +53,8 @@ final class AppModel: ObservableObject {
     /// The room's title while a meeting is joining or under way, so the popover offers
     /// "Return to meeting" / "Leave" instead of "Start meeting".
     @Published var meetingTitle: String?
+    /// "You've worked 1 hour today" notifications (interval chosen in the ⋯ menu).
+    let workReminder = WorkReminderNotifier()
 
     init() {
         let env = ProcessInfo.processInfo.environment
@@ -372,6 +374,7 @@ final class AppModel: ObservableObject {
         guard let tracker else { return }
         let s = tracker.state
         if s != state { state = s }
+        workReminder.update(todaySeconds: s.todaySeconds, running: s.running && s.idle == nil)
         if tracker.projects != projects { projects = tracker.projects }
         if tracker.settings != settings { settings = tracker.settings }
         if let p = s.projectId, s.running, selectedProjectId != p { selectedProjectId = p }
