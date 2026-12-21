@@ -15,6 +15,7 @@
   --blue: #1d4ed8;
   --blue-soft: #dbeafe;
   --gray-soft: #f1f5f9;
+  --teal: #0d9488;
   --radius: 12px;
   color-scheme: light;
 }
@@ -22,7 +23,7 @@
   :root {
     --bg: #0b1120; --card: #111a2e; --text: #e2e8f0; --muted: #94a3b8; --border: #1e293b;
     --brand: #818cf8; --brand-soft: #1e1b4b; --green-soft: #052e16; --amber-soft: #422006; --red-soft: #450a0a;
-    --blue-soft: #172554; --gray-soft: #1e293b; --green: #4ade80; --amber: #fbbf24; --red: #f87171; --blue: #93c5fd;
+    --blue-soft: #172554; --gray-soft: #1e293b; --green: #4ade80; --teal: #2dd4bf; --amber: #fbbf24; --red: #f87171; --blue: #93c5fd;
     color-scheme: dark;
   }
 }
@@ -511,3 +512,19 @@ a.btn:hover { text-decoration: none; }
 .import-mode legend { font-size: 13px; color: var(--muted); padding: 0 4px; }
 .form .import-mode label.check { flex-direction: row; align-items: flex-start; color: var(--text, inherit); }
 .form .import-mode input[type="radio"] { margin-top: 3px; }
+
+/* Dashboard */
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px solid var(--border); border-radius: 99px; background: var(--card); font-size: 13px; }
+.stat-of { font-size: 14px; font-weight: 500; }
+.meter { height: 6px; border-radius: 99px; background: var(--gray-soft); overflow: hidden; margin: 6px 0 4px; }
+.meter > span { display: block; height: 100%; border-radius: inherit; background: var(--brand); }
+.meter.amber > span { background: var(--amber); }
+.meter.red > span { background: var(--red); }
+.meter.thin { height: 4px; margin: 4px 0 0; }
+.week-cell .meter { max-width: 180px; }
+.bars { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.bars-row { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; }
+.bars-row > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.attention { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.attention li { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 13px; }
+.attention li:last-child { border-bottom: 0; }

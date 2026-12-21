@@ -38,6 +38,7 @@ export async function computeSummary(db, { scope, from, to, tz = 0, projectId = 
   );
   const byProject = new Map();
   const days = new Map(localDays(from, to, tz).map((d) => [d, 0]));
+  const daysManual = new Map();
 
   for (const e of entries) {
     const secs = overlapSeconds(e.start_at, e.end_at, from, to);
@@ -57,7 +58,10 @@ export async function computeSummary(db, { scope, from, to, tz = 0, projectId = 
     p.earnings += (secs / 3600) * (e.hourly_rate || 0);
     const s = Math.max(Date.parse(e.start_at), Date.parse(from));
     const en = Math.min(Date.parse(e.end_at), Date.parse(to));
-    splitByDay(s, en, tz, (day, sec) => days.set(day, (days.get(day) || 0) + sec));
+    splitByDay(s, en, tz, (day, sec) => {
+      days.set(day, (days.get(day) || 0) + sec);
+      if (e.source === 'manual') daysManual.set(day, (daysManual.get(day) || 0) + sec);
+    });
   }
 
   let totalActive = 0;
@@ -91,6 +95,11 @@ export async function computeSummary(db, { scope, from, to, tz = 0, projectId = 
     byMember: memberList,
     byProject: [...byProject.values()].map((p) => ({ ...p, earnings: Math.round(p.earnings * 100) / 100 })).sort((a, b) => b.seconds - a.seconds),
     byDay: [...days.entries()].map(([date, seconds]) => ({ date, seconds: Math.round(seconds) })),
+    /** byDay with tracked and manual time apart. */
+    byDayDetail: [...days.entries()].map(([date, seconds]) => {
+      const manual = Math.round(daysManual.get(date) || 0);
+      return { date, seconds: Math.round(seconds), tracked_seconds: Math.round(seconds) - manual, manual_seconds: manual };
+    }),
   };
 }
 
@@ -174,9 +183,13 @@ export function reportRoutes() {
     const { from, to } = rangeFromQuery(q);
     const tz = tzFromQuery(q);
     const weekFrom = toIso(q.week_from, 'week_from');
+    // Optional: the whole week (so the chart shows every day) and the month so far.
+    const weekTo = q.week_to ? toIso(q.week_to, 'week_to') : to;
+    const monthFrom = q.month_from ? toIso(q.month_from, 'month_from') : null;
     const scope = await userScope(c, null, 'e.user_id');
     const today = await computeSummary(db, { scope, from, to, tz });
-    const week = await computeSummary(db, { scope, from: weekFrom, to, tz });
+    const week = await computeSummary(db, { scope, from: weekFrom, to: weekTo, tz });
+    const month = monthFrom ? await computeSummary(db, { scope, from: monthFrom, to: weekTo > to ? weekTo : to, tz }) : null;
     const settings = orgSettings(c.get('org'));
     const weekByUser = new Map(week.byMember.map((m) => [m.user_id, m]));
     const users = await db.all(
@@ -192,10 +205,16 @@ export function reportRoutes() {
       const online = !!(u?.current_entry_id && u.last_seen_at && nowMs - Date.parse(u.last_seen_at) < ONLINE_WINDOW_MS);
       const limit = u?.weekly_limit_hours ?? settings.weeklyLimitHours;
       const weekSeconds = weekByUser.get(m.user_id)?.seconds || 0;
+      const wk = weekByUser.get(m.user_id);
       return {
         ...m,
         today_seconds: m.seconds,
+        today_tracked_seconds: m.tracked_seconds,
+        today_manual_seconds: m.manual_seconds,
         week_seconds: weekSeconds,
+        week_manual_seconds: wk?.manual_seconds || 0,
+        week_earnings: wk?.earnings || 0,
+        week_activity_pct: wk?.activity_pct ?? null,
         weekly_limit_hours: limit,
         over_limit: weekSeconds > limit * 3600,
         online,
@@ -214,11 +233,46 @@ export function reportRoutes() {
        WHERE ${shotScope.sql} AND s.taken_at >= ? AND s.taken_at < ? ORDER BY s.taken_at DESC, s.id DESC LIMIT 8`,
       ...shotScope.params, from, to
     );
+    // Today's apps and websites, what was worked on lately, and manual time waiting for a review.
+    const appScope = await userScope(c, null, 'user_id');
+    const topApps = await db.all(
+      `SELECT app, SUM(seconds) AS seconds FROM app_usage WHERE ${appScope.sql} AND hour_at >= ? AND hour_at < ?
+       GROUP BY app ORDER BY seconds DESC LIMIT 6`,
+      ...appScope.params, from, to
+    );
+    const topSites = await db.all(
+      `SELECT domain, SUM(seconds) AS seconds FROM app_usage WHERE ${appScope.sql} AND domain != '' AND hour_at >= ? AND hour_at < ?
+       GROUP BY domain ORDER BY seconds DESC LIMIT 6`,
+      ...appScope.params, from, to
+    );
+    const recent = await db.all(
+      `SELECT e.id, e.user_id, e.start_at, e.end_at, e.source, e.status, e.note, u.name AS user_name,
+         p.name AS project_name, p.color AS project_color, k.title AS card_title
+       FROM time_entries e JOIN users u ON u.id = e.user_id LEFT JOIN projects p ON p.id = e.project_id LEFT JOIN cards k ON k.id = e.card_id
+       WHERE ${scope.sql} AND e.status != 'rejected' AND e.start_at < ? ORDER BY e.end_at DESC, e.id DESC LIMIT 8`,
+      ...scope.params, to
+    );
+    const pendingList = await db.all(
+      `SELECT e.id, e.user_id, e.start_at, e.end_at, e.note, u.name AS user_name, p.name AS project_name
+       FROM time_entries e JOIN users u ON u.id = e.user_id LEFT JOIN projects p ON p.id = e.project_id
+       WHERE ${scope.sql} AND e.status = 'pending' ORDER BY e.start_at LIMIT 5`,
+      ...scope.params
+    );
+    const me2 = users.find((u) => u.id === me.id);
     return c.json({
       currency: settings.currency,
       totals: today.totals,
       week_totals: week.totals,
       week_by_day: week.byDay,
+      week_days: week.byDayDetail,
+      week_projects: week.byProject.slice(0, 8),
+      month_totals: month ? month.totals : null,
+      weekly_limit_hours: me2?.weekly_limit_hours ?? settings.weeklyLimitHours,
+      hourly_rate: me2?.hourly_rate ?? 0,
+      top_apps: topApps,
+      top_sites: topSites,
+      recent_entries: recent.map((e) => ({ ...e, duration_seconds: Math.round((Date.parse(e.end_at) - Date.parse(e.start_at)) / 1000) })),
+      pending_entries: pendingList,
       online_count: members.filter((m) => m.online).length,
       members,
       pending_count: pending.n,

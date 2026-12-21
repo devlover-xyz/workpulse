@@ -657,6 +657,22 @@ test('dashboard shows presence and weekly limit alerts', async () => {
   assert.equal(d.data.online_count, 1);
   const mine = await call('GET', `/dashboard${q}`, { token: member.token });
   assert.deepEqual(mine.data.members.map((m) => m.name), ['Mia Member']);
+
+  // The richer dashboard: whole week split tracked / manual, month, projects, recent entries.
+  const full = await call('GET', `/dashboard${q}&week_to=${iso(now + 2 * 24 * H)}&month_from=${iso(now - 40 * 24 * H)}`, { token: owner.token });
+  assert.equal(full.status, 200);
+  assert.equal(full.data.week_days.length, 9);
+  for (const d of full.data.week_days) assert.equal(d.tracked_seconds + d.manual_seconds, d.seconds);
+  assert.ok(full.data.month_totals.seconds >= full.data.week_totals.seconds);
+  assert.ok(full.data.week_projects.some((p) => p.name === 'Mobile App'));
+  assert.ok(full.data.recent_entries.some((e) => e.id === entryId && e.user_name === 'Max Member'));
+  assert.ok(Array.isArray(full.data.top_apps) && Array.isArray(full.data.pending_entries));
+  const maxRow = full.data.members.find((m) => m.name === 'Max Member');
+  assert.equal(maxRow.today_tracked_seconds + maxRow.today_manual_seconds, maxRow.today_seconds);
+  // A member only sees their own entries.
+  const mineFull = await call('GET', `/dashboard${q}&week_to=${iso(now + 2 * 24 * H)}`, { token: member.token });
+  assert.ok(mineFull.data.recent_entries.every((e) => e.user_id === member.user.id));
+  assert.equal(mineFull.data.month_totals, null);
 });
 
 test('deactivated members cannot sign in or use existing tokens', async () => {
