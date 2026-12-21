@@ -51,6 +51,72 @@ function trimStatements(entries, from, to) {
   return stmts;
 }
 
+/**
+ * Statements that cut several ranges out of `entries` at once (full time_entries rows; ranges are
+ * { s, e } in ms). Each entry keeps the pieces outside every range: the first piece stays in the
+ * entry, every further piece becomes a new entry that takes the activity and screenshots from its
+ * start onwards. Activity inside the ranges is removed, screenshots are kept.
+ */
+function cutStatements(entries, ranges) {
+  const now = nowIso();
+  const stmts = [];
+  for (const e of entries) {
+    const es = Date.parse(e.start_at);
+    const ee = Date.parse(e.end_at);
+    const cuts = ranges.filter((r) => r.s < ee && r.e > es).sort((a, b) => a.s - b.s);
+    if (!cuts.length) continue;
+    const pieces = [];
+    let cur = es;
+    for (const r of cuts) {
+      if (r.s > cur) pieces.push({ s: cur, e: Math.min(r.s, ee) });
+      cur = Math.max(cur, r.e);
+    }
+    if (cur < ee) pieces.push({ s: cur, e: ee });
+    for (const r of cuts) {
+      stmts.push(['DELETE FROM activity WHERE entry_id = ? AND minute_at >= ? AND minute_at < ?',
+        [e.id, toIsoMs(Math.max(r.s, es)), toIsoMs(Math.min(r.e, ee))]]);
+    }
+    if (!pieces.length) {
+      stmts.push(['DELETE FROM time_entries WHERE id = ?', [e.id]]);
+      continue;
+    }
+    stmts.push(['UPDATE time_entries SET start_at = ?, end_at = ?, updated_at = ? WHERE id = ?',
+      [toIsoMs(pieces[0].s), toIsoMs(pieces[0].e), now, e.id]]);
+    // Later pieces first, so each move only takes what lies from its own start onwards.
+    for (let i = pieces.length - 1; i >= 1; i--) {
+      const id = uid();
+      const from = toIsoMs(pieces[i].s);
+      stmts.push(
+        [`INSERT INTO time_entries (id, org_id, user_id, project_id, card_id, start_at, end_at, source, status, note, reviewed_by, created_at, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [id, e.org_id, e.user_id, e.project_id, e.card_id, from, toIsoMs(pieces[i].e), e.source, e.status, e.note, e.reviewed_by, e.created_at, now]],
+        ['UPDATE activity SET entry_id = ? WHERE entry_id = ? AND minute_at >= ?', [id, e.id, from]],
+        ['UPDATE screenshots SET entry_id = ? WHERE entry_id = ? AND taken_at >= ?', [id, e.id, from]],
+      );
+    }
+  }
+  return stmts;
+}
+
+const toIsoMs = (ms) => new Date(ms).toISOString();
+
+/** The free parts of [from, to) that none of `busy` ({ s, e } in ms) covers, in order. */
+function freeGaps(busy, from, to) {
+  const gaps = [];
+  let cur = from;
+  for (const b of [...busy].sort((x, y) => x.s - y.s)) {
+    if (b.e <= cur) continue;
+    if (b.s >= to) break;
+    if (b.s > cur) gaps.push({ s: cur, e: b.s });
+    cur = Math.max(cur, b.e);
+  }
+  if (cur < to) gaps.push({ s: cur, e: to });
+  return gaps;
+}
+
+const IMPORT_MODES = ['replace', 'add'];
+const MAX_IMPORT_ROWS = 1000;
+
 const CONTENT_TYPES = { png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp' };
 
 export function entryRoutes() {
@@ -181,6 +247,174 @@ export function entryRoutes() {
         [id, me.org_id, userId, projectId, card ? card.id : null, start, end, needsApproval ? 'pending' : 'approved', note, needsApproval ? null : me.id, now, now]],
     ]);
     return c.json(decorate(await getEntry(c, id)), 201);
+  });
+
+  /**
+   * Imports time from another tracker's export as manual entries. Each row is
+   * { user_id?, project_id?, date, day_start, day_end, start_at, seconds, exact?, note? }: `seconds`
+   * of time on the local day [day_start, day_end), placed from `start_at` (a fixed start when
+   * `exact`). Where it meets time already recorded, `mode` decides:
+   *   replace: the imported time goes exactly there and replaces that part of the existing entries;
+   *   add:     the imported time fills the free time of that day instead (from start_at onwards,
+   *            then earlier in the day), so it adds to what is there, split into several entries
+   *            when needed.
+   * With `dry_run` nothing is written and the plan is returned. A row that cannot be placed gets
+   * an `error`; the import itself is refused (400) while any row has one.
+   */
+  r.post('/entries/import', async (c) => {
+    const me = c.get('user');
+    const db = c.get('db');
+    const b = await readJson(c);
+    const mode = b.mode || 'replace';
+    if (!IMPORT_MODES.includes(mode)) throw new HttpError(400, 'mode must be replace or add');
+    if (!Array.isArray(b.rows) || !b.rows.length) throw new HttpError(400, 'Nothing to import');
+    if (b.rows.length > MAX_IMPORT_ROWS) throw new HttpError(400, `At most ${MAX_IMPORT_ROWS} rows can be imported at once`);
+    const label = typeof b.source_name === 'string' && b.source_name.trim() ? b.source_name.trim().slice(0, 120) : 'file';
+    const needsApproval = orgSettings(c.get('org')).manualTimeApproval && !isManager(me);
+    const limitNow = Date.now() + 60000;
+
+    // Validate everything first, so a bad row fails the request before anything is planned.
+    const members = new Map();
+    const projects = new Map();
+    const rows = [];
+    for (const [index, raw] of b.rows.entries()) {
+      const where = `Row ${index + 1}`;
+      if (!raw || typeof raw !== 'object') throw new HttpError(400, `${where}: invalid row`);
+      let userId = me.id;
+      if (raw.user_id && raw.user_id !== me.id) {
+        requireManager(me);
+        if (!members.has(raw.user_id)) {
+          const t = await db.get('SELECT id FROM users WHERE id = ? AND org_id = ? AND active = 1', raw.user_id, me.org_id);
+          if (!t) throw new HttpError(400, `${where}: unknown member`);
+          members.set(raw.user_id, t.id);
+        }
+        userId = raw.user_id;
+      }
+      const pkey = raw.project_id || '';
+      if (!projects.has(pkey)) projects.set(pkey, await projectFor(c, raw.project_id));
+      const dayStart = Date.parse(toIso(raw.day_start, `${where}: day_start`));
+      const dayEnd = Date.parse(toIso(raw.day_end, `${where}: day_end`));
+      const start = Date.parse(toIso(raw.start_at, `${where}: start_at`));
+      if (dayEnd <= dayStart || dayEnd - dayStart > 25 * 3600000) throw new HttpError(400, `${where}: invalid day`);
+      if (start < dayStart || start >= dayEnd) throw new HttpError(400, `${where}: start_at must be inside the day`);
+      const seconds = Math.round(Number(raw.seconds));
+      if (!Number.isFinite(seconds) || seconds < 1 || seconds > 24 * 3600) throw new HttpError(400, `${where}: duration must be between 1 second and 24 hours`);
+      const extra = typeof raw.note === 'string' ? raw.note.trim() : '';
+      rows.push({
+        index,
+        date: typeof raw.date === 'string' ? raw.date.slice(0, 10) : toIsoMs(dayStart).slice(0, 10),
+        userId,
+        projectId: projects.get(pkey),
+        dayStart,
+        dayEnd,
+        start,
+        seconds,
+        exact: raw.exact === true,
+        note: (extra ? `${extra} (imported from ${label})` : `Imported from ${label}`).slice(0, 500),
+      });
+    }
+
+    // Each member's existing time (not rejected) and running timer, over the days imported.
+    const existing = new Map();
+    for (const userId of new Set(rows.map((x) => x.userId))) {
+      const mine = rows.filter((x) => x.userId === userId);
+      const from = toIsoMs(Math.min(...mine.map((x) => x.dayStart)));
+      const to = toIsoMs(Math.max(...mine.map((x) => x.dayEnd)));
+      const entries = await db.all(
+        `SELECT e.*, p.name AS project_name FROM time_entries e LEFT JOIN projects p ON p.id = e.project_id
+         WHERE e.user_id = ? AND e.status != 'rejected' AND e.start_at < ? AND e.end_at > ? ORDER BY e.start_at`,
+        userId, to, from
+      );
+      const member = await db.get('SELECT current_entry_id FROM users WHERE id = ?', userId);
+      existing.set(userId, {
+        entries: entries.map((e) => ({ ...e, s: Date.parse(e.start_at), e: Date.parse(e.end_at) })),
+        running: member?.current_entry_id || null,
+        placed: [],
+      });
+    }
+
+    const plan = rows.map((row) => {
+      const mine = existing.get(row.userId);
+      const limit = Math.min(row.dayEnd, limitNow);
+      const need = row.seconds * 1000;
+      const out = { index: row.index, date: row.date, user_id: row.userId, project_id: row.projectId, seconds: row.seconds, pieces: [], replaced: [], replaced_seconds: 0 };
+      const fail = (error) => ({ ...out, pieces: [], replaced: [], replaced_seconds: 0, error });
+      let pieces;
+      if (mode === 'replace') {
+        let s = row.start;
+        // A day total without a start time is moved earlier when it would run past the day's end.
+        if (!row.exact && s + need > limit) s = Math.max(row.dayStart, limit - need);
+        const piece = { s, e: s + need };
+        if (piece.e > limit) return fail(limit < row.dayEnd ? 'This time is in the future' : 'Does not fit in the day');
+        if (mine.placed.some((p) => p.s < piece.e && p.e > piece.s)) return fail('Overlaps another row of this import');
+        const clashes = mine.entries.filter((e) => e.s < piece.e && e.e > piece.s);
+        if (clashes.some((e) => e.id === mine.running)) return fail('Overlaps the timer that is running');
+        out.replaced = clashes.map((e) => ({
+          id: e.id, start_at: e.start_at, end_at: e.end_at, source: e.source, status: e.status, project_name: e.project_name,
+          seconds: Math.round((Math.min(e.e, piece.e) - Math.max(e.s, piece.s)) / 1000),
+        }));
+        out.replaced_seconds = out.replaced.reduce((t, x) => t + x.seconds, 0);
+        pieces = [piece];
+      } else {
+        const busy = [...mine.entries, ...mine.placed];
+        if (mine.running) {
+          // The running timer keeps going until now, whatever its last sync said.
+          const run = mine.entries.find((e) => e.id === mine.running);
+          if (run) busy.push({ s: run.s, e: Math.max(run.e, Date.now()) });
+        }
+        const gaps = [...freeGaps(busy, row.start, limit), ...freeGaps(busy, row.dayStart, Math.min(row.start, limit))]
+          .filter((g) => g.e - g.s >= Math.min(60000, need));
+        pieces = [];
+        let left = need;
+        for (const g of gaps) {
+          if (left <= 0) break;
+          const take = Math.min(left, g.e - g.s);
+          pieces.push({ s: g.s, e: g.s + take });
+          left -= take;
+        }
+        if (left > 0) return fail(`Not enough free time on this day (${Math.round((need - left) / 60000)} of ${Math.round(need / 60000)} minutes fit)`);
+        pieces.sort((x, y) => x.s - y.s);
+      }
+      mine.placed.push(...pieces);
+      out.pieces = pieces.map((p) => ({ start_at: toIsoMs(p.s), end_at: toIsoMs(p.e) }));
+      out.row = row;
+      return out;
+    });
+
+    const failed = plan.filter((p) => p.error);
+    const result = {
+      mode,
+      dry_run: b.dry_run === true,
+      needs_approval: needsApproval,
+      rows: plan.map(({ row, ...p }) => p),
+      added_seconds: plan.reduce((t, p) => t + (p.error ? 0 : p.seconds), 0),
+      replaced_seconds: plan.reduce((t, p) => t + p.replaced_seconds, 0),
+      entries: plan.reduce((t, p) => t + p.pieces.length, 0),
+    };
+    if (b.dry_run === true) return c.json(result);
+    if (failed.length) {
+      throw new HttpError(400, `${failed.length} row${failed.length === 1 ? '' : 's'} cannot be imported`, { code: 'import_rows', rows: result.rows });
+    }
+
+    const now = nowIso();
+    const stmts = [];
+    if (mode === 'replace' && !needsApproval) {
+      // Cut each member's entries once against all of that member's imported ranges.
+      for (const [userId, mine] of existing) {
+        const ranges = plan.filter((p) => p.row.userId === userId)
+          .flatMap((p) => p.pieces.map((x) => ({ s: Date.parse(x.start_at), e: Date.parse(x.end_at) })));
+        stmts.push(...cutStatements(mine.entries, ranges));
+      }
+    }
+    for (const p of plan) {
+      for (const piece of p.pieces) {
+        stmts.push([`INSERT INTO time_entries (id, org_id, user_id, project_id, card_id, start_at, end_at, source, status, note, reviewed_by, created_at, updated_at)
+          VALUES (?, ?, ?, ?, NULL, ?, ?, 'manual', ?, ?, ?, ?, ?)`,
+          [uid(), me.org_id, p.row.userId, p.row.projectId, piece.start_at, piece.end_at, needsApproval ? 'pending' : 'approved', p.row.note, needsApproval ? null : me.id, now, now]]);
+      }
+    }
+    await db.batch(stmts);
+    return c.json(result, 201);
   });
 
   r.patch('/entries/:id', async (c) => {

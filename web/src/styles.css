@@ -503,3 +503,11 @@ a.btn:hover { text-decoration: none; }
   .gm-strip { width: 120px; }
   .gm-side { position: absolute; inset: 8px 8px 80px; width: auto; z-index: 2; }
 }
+
+/* Import time */
+.text-red { color: var(--red); }
+.text-amber { color: var(--amber); }
+.import-mode { border: 1px solid var(--border, #e2e8f0); border-radius: 8px; padding: 8px 12px; margin: 0; display: flex; flex-direction: column; gap: 6px; }
+.import-mode legend { font-size: 13px; color: var(--muted); padding: 0 4px; }
+.form .import-mode label.check { flex-direction: row; align-items: flex-start; color: var(--text, inherit); }
+.form .import-mode input[type="radio"] { margin-top: 3px; }

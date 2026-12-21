@@ -4,6 +4,7 @@ import { api, qs, reviewWithOverwrite } from '../lib/api.js';
 import { addDays, localDateStr, range, weekStart, fmtDate, fmtDuration, fmtTime } from '../lib/time.js';
 import { Activity, Badge, Empty, ErrorBox, MemberSelect, PageHeader, useAsync, useProjects } from '../components/ui.jsx';
 import ManualTimeModal from '../components/ManualTimeModal.jsx';
+import ImportTimeModal from '../components/ImportTimeModal.jsx';
 import { useApproveOverlap } from '../components/ApproveOverlap.jsx';
 
 const STATUS_TONE = { approved: 'green', pending: 'amber', rejected: 'red' };
@@ -13,10 +14,17 @@ export default function Timesheets() {
   const [week, setWeek] = useState(weekStart());
   const [userId, setUserId] = useState(user.id);
   const [adding, setAdding] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [source, setSource] = useState('');
+  const [status, setStatus] = useState('');
+  const [notice, setNotice] = useState(null);
   const [error, setError] = useState(null);
   const [projects] = useProjects();
 
-  const entries = useAsync(() => api(`/entries${qs({ ...range(week, addDays(week, 6)), user_id: userId })}`), [week, userId]);
+  const entries = useAsync(
+    () => api(`/entries${qs({ ...range(week, addDays(week, 6)), user_id: userId, source, status })}`),
+    [week, userId, source, status],
+  );
   const pending = useAsync(() => (isManager ? api('/entries/pending') : Promise.resolve([])), [isManager]);
 
   const days = useMemo(() => {
@@ -29,7 +37,8 @@ export default function Timesheets() {
     return [...map.entries()];
   }, [entries.data, week]);
 
-  const sum = (list) => list.filter((e) => e.status === 'approved').reduce((t, e) => t + e.duration_seconds, 0);
+  // Totals count approved time, or the status the list is filtered to.
+  const sum = (list) => list.filter((e) => e.status === (status || 'approved')).reduce((t, e) => t + e.duration_seconds, 0);
   const weekTotal = days.reduce((t, [, list]) => t + sum(list), 0);
   const reloadAll = () => { entries.reload(); pending.reload(); };
 
@@ -47,14 +56,33 @@ export default function Timesheets() {
       {overlapModal}
       <PageHeader title="Timesheets" subtitle="Weekly time entries, manual time and approvals">
         <MemberSelect value={userId} onChange={setUserId} />
+        <label className="inline-field">
+          <span>Type</span>
+          <select value={source} onChange={(e) => setSource(e.target.value)} aria-label="Type">
+            <option value="">All</option>
+            <option value="manual">Manual</option>
+            <option value="tracker">Tracker</option>
+          </select>
+        </label>
+        <label className="inline-field">
+          <span>Status</span>
+          <select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status">
+            <option value="">All</option>
+            <option value="approved">Approved</option>
+            <option value="pending">Pending</option>
+            <option value="rejected">Rejected</option>
+          </select>
+        </label>
         <div className="date-nav">
           <button className="btn" onClick={() => setWeek(addDays(week, -7))} aria-label="Previous week">‹</button>
           <span className="week-label">{fmtDate(week)} – {fmtDate(addDays(week, 6))}</span>
           <button className="btn" onClick={() => setWeek(addDays(week, 7))} aria-label="Next week">›</button>
         </div>
+        <button className="btn" onClick={() => setImporting(true)}>Import</button>
         <button className="btn primary" onClick={() => setAdding(true)}>+ Add manual time</button>
       </PageHeader>
       <ErrorBox error={error || entries.error} />
+      {notice && <div className="alert success" role="status">{notice}</div>}
 
       {isManager && (pending.data?.length > 0) && (
         <section className="card highlight">
@@ -83,7 +111,7 @@ export default function Timesheets() {
 
       <section className="card">
         <div className="card-head">
-          <h2>Week total</h2>
+          <h2>Week total{source || status ? ` · ${[source && (source === 'manual' ? 'manual' : 'tracker'), status].filter(Boolean).join(', ')} only` : ''}</h2>
           <strong className="big-number" data-testid="week-total">{fmtDuration(weekTotal)}</strong>
         </div>
         {days.map(([day, list]) => (
@@ -92,7 +120,7 @@ export default function Timesheets() {
               <strong>{fmtDate(day)}</strong>
               <span>{fmtDuration(sum(list))}</span>
             </div>
-            {list.length === 0 ? <div className="muted small ts-empty">No time</div> : (
+            {list.length === 0 ? <div className="muted small ts-empty">{source || status ? 'Nothing matches the filter' : 'No time'}</div> : (
               <table className="table compact">
                 <tbody>
                   {list.map((e) => (
@@ -128,6 +156,20 @@ export default function Timesheets() {
           defaultUser={userId}
           onClose={() => setAdding(false)}
           onSaved={() => { setAdding(false); reloadAll(); }}
+        />
+      )}
+      {importing && (
+        <ImportTimeModal
+          projects={projects}
+          defaultUser={userId}
+          onClose={() => setImporting(false)}
+          onSaved={(res) => {
+            setImporting(false);
+            setNotice(`Imported ${fmtDuration(res.added_seconds)} as ${res.entries} entr${res.entries === 1 ? 'y' : 'ies'}`
+              + `${res.replaced_seconds ? `, replacing ${fmtDuration(res.replaced_seconds)} of existing time` : ''}`
+              + `${res.needs_approval ? ' (waiting for approval)' : ''}.`);
+            reloadAll();
+          }}
         />
       )}
     </>

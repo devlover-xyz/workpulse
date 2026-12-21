@@ -563,6 +563,75 @@ test('manual time can overwrite clashing time after confirmation; approval does 
   await call('PATCH', '/org', { token: owner.token, body: { settings: { manualTimeApproval: false } } });
 });
 
+test('importing time: replace cuts existing entries, add fills free time, dry run writes nothing', async () => {
+  const dayOf = (d) => Date.parse(`${d}T00:00:00.000Z`);
+  const row = (d, h, m, seconds, extra = {}) => ({
+    date: d, day_start: iso(dayOf(d)), day_end: iso(dayOf(d) + 24 * H), start_at: iso(dayOf(d) + h * H + m * 60000), seconds, ...extra,
+  });
+  const entries = async (d) => (await call('GET', `/entries?from=${iso(dayOf(d))}&to=${iso(dayOf(d) + 24 * H)}&user_id=${member.user.id}`, { token: owner.token })).data
+    .map((e) => `${e.source} ${e.start_at.slice(11, 16)}-${e.end_at.slice(11, 16)}`).sort();
+  const track = async (d, h, minutes) => {
+    const id = randomUUID();
+    const start = dayOf(d) + h * H;
+    await call('PUT', `/tracker/entries/${id}`, { token: member.token, body: { project_id: projectA.id, start_at: iso(start), end_at: iso(start + minutes * 60000), running: false } });
+    const samples = Array.from({ length: minutes }, (_, i) => ({ minute_at: iso(start + i * 60000), entry_id: id, project_id: projectA.id, total_seconds: 60, active_seconds: 60 }));
+    await call('POST', '/tracker/activity', { token: member.token, body: { samples } });
+    return id;
+  };
+  const imp = (body) => call('POST', '/entries/import', { token: member.token, body: { source_name: 'clockify.xlsx', ...body } });
+
+  await track('2026-11-20', 10, 120);
+  // Dry runs: replace puts 2h at 09:00 over 1h of tracked time; add goes around the tracked time.
+  const dryReplace = await imp({ mode: 'replace', dry_run: true, rows: [row('2026-11-20', 9, 0, 7200)] });
+  assert.equal(dryReplace.status, 200);
+  assert.deepEqual(dryReplace.data.rows[0].pieces.map((p) => `${p.start_at.slice(11, 16)}-${p.end_at.slice(11, 16)}`), ['09:00-11:00']);
+  assert.equal(dryReplace.data.replaced_seconds, 3600);
+  const dryAdd = await imp({ mode: 'add', dry_run: true, rows: [row('2026-11-20', 9, 0, 3 * 3600)] });
+  assert.deepEqual(dryAdd.data.rows[0].pieces.map((p) => `${p.start_at.slice(11, 16)}-${p.end_at.slice(11, 16)}`), ['09:00-10:00', '12:00-14:00']);
+  assert.equal(dryAdd.data.replaced_seconds, 0);
+  assert.deepEqual(await entries('2026-11-20'), ['tracker 10:00-12:00']);
+
+  // Replace, two rows back to back: the tracked entry keeps 11:30-12:00.
+  const replaced = await imp({ mode: 'replace', rows: [row('2026-11-20', 9, 0, 3600, { project_id: projectA.id }), row('2026-11-20', 10, 0, 5400, { project_id: projectB.id, note: 'Design' })] });
+  assert.equal(replaced.status, 201);
+  assert.equal(replaced.data.entries, 2);
+  assert.deepEqual(await entries('2026-11-20'), ['manual 09:00-10:00', 'manual 10:00-11:30', 'tracker 11:30-12:00']);
+  const listed = (await call('GET', `/entries?from=${iso(dayOf('2026-11-20'))}&to=${iso(dayOf('2026-11-21'))}&user_id=${member.user.id}`, { token: owner.token })).data;
+  assert.equal(listed.find((e) => e.start_at.slice(11, 16) === '10:00').note, 'Design (imported from clockify.xlsx)');
+  assert.equal(listed.find((e) => e.start_at.slice(11, 16) === '10:00').status, 'approved');
+
+  // Add: the same hour again goes to the first free time after 09:00.
+  const added = await imp({ mode: 'add', rows: [row('2026-11-20', 9, 0, 3600)] });
+  assert.equal(added.status, 201);
+  assert.deepEqual(await entries('2026-11-20'), ['manual 09:00-10:00', 'manual 10:00-11:30', 'manual 12:00-13:00', 'tracker 11:30-12:00']);
+
+  // A row that does not fit fails the whole import; nothing is written.
+  const tooMuch = await imp({ mode: 'add', rows: [row('2026-11-20', 9, 0, 600), row('2026-11-20', 9, 0, 23 * 3600)] });
+  assert.equal(tooMuch.status, 400);
+  assert.equal(tooMuch.data.code, 'import_rows');
+  assert.match(tooMuch.data.rows[1].error, /Not enough free time/);
+  assert.equal(tooMuch.data.rows[0].error, undefined);
+  assert.equal((await entries('2026-11-20')).length, 4);
+
+  // Replace with exact times in the middle of one entry splits it in three, activity follows.
+  const tracked = await track('2026-11-21', 10, 120);
+  const split = await imp({ mode: 'replace', rows: [row('2026-11-21', 10, 20, 1200, { exact: true }), row('2026-11-21', 11, 0, 600, { exact: true })] });
+  assert.equal(split.status, 201);
+  assert.deepEqual(await entries('2026-11-21'), ['manual 10:20-10:40', 'manual 11:00-11:10', 'tracker 10:00-10:20', 'tracker 10:40-11:00', 'tracker 11:10-12:00']);
+  const tl = await call('GET', `/timeline?from=${iso(dayOf('2026-11-21'))}&to=${iso(dayOf('2026-11-22'))}&user_id=${member.user.id}`, { token: owner.token });
+  const byEntry = {};
+  for (const a of tl.data.activity) byEntry[a.entry_id] = (byEntry[a.entry_id] || 0) + 1;
+  const trackerEntries = tl.data.entries.filter((e) => e.source === 'tracker');
+  assert.deepEqual(trackerEntries.map((e) => byEntry[e.id]), [20, 20, 50]);
+  assert.equal(trackerEntries[0].id, tracked);
+
+  // Rows of one import cannot overlap each other in replace mode; members import only for themselves.
+  const clash = await imp({ mode: 'replace', dry_run: true, rows: [row('2026-11-22', 9, 0, 3600, { exact: true }), row('2026-11-22', 9, 30, 3600, { exact: true })] });
+  assert.match(clash.data.rows[1].error, /another row/);
+  const forOther = await imp({ mode: 'add', rows: [row('2026-11-22', 9, 0, 60, { user_id: member2.user.id })] });
+  assert.equal(forOther.status, 403);
+});
+
 test('report day buckets respect the client timezone', async () => {
   // 2026-11-10 23:00Z..01:00Z next day for Max, in UTC+7 (tz=-420) that is all on 2026-11-11.
   const entryId = randomUUID();
