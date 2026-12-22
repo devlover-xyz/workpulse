@@ -16,3 +16,8 @@ backups
 # Swift build output
 desktop/.build
 desktop/build
+
+# Website pages generated from docs/*.md by site/build-docs.mjs (in the Pages workflow)
+site/docs/index.html
+site/docs/*/
+site/sitemap.xml

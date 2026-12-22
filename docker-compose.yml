@@ -1,5 +1,5 @@
 # WorkPulse (Bun + MySQL, or SQLite when DATABASE_URL is empty) — bound to localhost only; the host's Nginx terminates HTTPS and
-# proxies workpulse.amanahworks.com to it (deploy/nginx/workpulse.conf).
+# proxies your domain to it (deploy/nginx/workpulse.conf). See docs/installation.md for a simpler setup.
 services:
   app:
     build: .

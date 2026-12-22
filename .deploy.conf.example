@@ -1,9 +1,9 @@
-# .deploy.conf — config for deploy/deploy.sh (copy to .deploy.conf; not committed)
+# .deploy.conf — config for deploy/deploy.sh and deploy/backup.sh (copy to .deploy.conf; not committed)
 WORKPULSE_DEPLOY_USER=root
-WORKPULSE_DEPLOY_HOST=154.26.139.37
+WORKPULSE_DEPLOY_HOST=203.0.113.10
 WORKPULSE_DEPLOY_PORT=22
-WORKPULSE_DEPLOY_KEY=~/.ssh/amanahcodeworks
+WORKPULSE_DEPLOY_KEY=~/.ssh/id_ed25519
 WORKPULSE_APP_DIR=/opt/workpulse
-WORKPULSE_DOMAIN=workpulse.amanahworks.com
+WORKPULSE_DOMAIN=workpulse.example.com
 # Local port on the server for the container (Nginx proxies to it). Must be free.
 WORKPULSE_APP_PORT=4100

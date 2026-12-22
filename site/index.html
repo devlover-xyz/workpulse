@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WorkPulse: open-source, self-hosted time tracker with activity &amp; screenshots</title>
+<meta name="description" content="WorkPulse is a free, open-source and self-hosted employee time tracker: a native macOS menu bar app, activity levels, optional blurred screenshots, timesheets, kanban boards, reports and video meetings. Your data stays on your server.">
+<meta name="keywords" content="open source time tracker, self-hosted time tracking, employee time tracker, time tracker with screenshots, activity tracking, macOS time tracker, Hubstaff alternative, Traqq alternative, Clockify alternative, remote team time tracking, timesheet software, productivity tracker">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta name="author" content="amanahcodeworks">
+<meta name="theme-color" content="#0c0a1d">
+<link rel="canonical" href="https://amanahcodeworks.github.io/workpulse/">
+<link rel="sitemap" type="application/xml" href="https://amanahcodeworks.github.io/workpulse/sitemap.xml">
+<!-- Google Search Console: paste your verification tag here, e.g. <meta name="google-site-verification" content="…"> -->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="WorkPulse">
+<meta property="og:title" content="WorkPulse: the open-source time tracker you host yourself">
+<meta property="og:description" content="Native macOS tracker, activity levels, blurred screenshots, timesheets, boards and reports. Free, open source, and your data stays on your server.">
+<meta property="og:image" content="https://amanahcodeworks.github.io/workpulse/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="WorkPulse team dashboard: hours per day, projects, apps and websites">
+<meta property="og:url" content="https://amanahcodeworks.github.io/workpulse/">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="WorkPulse: open-source, self-hosted time tracker">
+<meta name="twitter:description" content="Native macOS tracker, activity levels, blurred screenshots, timesheets, boards and reports. Your data stays on your server.">
+<meta name="twitter:image" content="https://amanahcodeworks.github.io/workpulse/og.png">
+<script type="application/ld+json">
+[
+ {
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "WorkPulse",
+  "description": "Open-source, self-hosted employee time tracker with a native macOS menu bar app, activity levels, optional blurred screenshots, timesheets, kanban boards, reports and video meetings.",
+  "applicationCategory": "BusinessApplication",
+  "applicationSubCategory": "Time tracking",
+  "operatingSystem": "macOS 14+ (desktop tracker); any modern browser (dashboard); Linux, macOS or Windows server with Docker or Bun",
+  "url": "https://amanahcodeworks.github.io/workpulse/",
+  "downloadUrl": "https://github.com/amanahcodeworks/workpulse",
+  "installUrl": "https://amanahcodeworks.github.io/workpulse/docs/",
+  "softwareVersion": "1.5.8",
+  "license": "https://opensource.org/licenses/MIT",
+  "isAccessibleForFree": true,
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+  "image": "https://amanahcodeworks.github.io/workpulse/og.png",
+  "screenshot": "https://amanahcodeworks.github.io/workpulse/img/dashboard-dark.webp",
+  "featureList": "Native macOS time tracker, activity level, idle detection, blurred screenshots, app and website tracking, offline mode, timeline, timesheets, manual time approval, kanban boards, reports and CSV export, import from Clockify, hourly rates and earnings, weekly limits, video meetings, self-hosted, SQLite or MySQL",
+  "author": { "@type": "Organization", "name": "amanahcodeworks", "url": "https://github.com/amanahcodeworks" },
+  "codeRepository": "https://github.com/amanahcodeworks/workpulse",
+  "programmingLanguage": ["JavaScript", "Swift"]
+ },
+ {
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [
+   { "@type": "Question", "name": "Is WorkPulse free?", "acceptedAnswer": { "@type": "Answer", "text": "Yes. WorkPulse is open source under the MIT license. There are no seats, plans or paid features: you run it on your own server, for as many people as you like." } },
+   { "@type": "Question", "name": "Where is my data stored?", "acceptedAnswer": { "@type": "Answer", "text": "On your own server. WorkPulse is self-hosted: time entries, activity and screenshots are kept in your SQLite or MySQL database and your data folder. Nothing is sent to a third party." } },
+   { "@type": "Question", "name": "Does WorkPulse record keystrokes?", "acceptedAnswer": { "@type": "Answer", "text": "No. The desktop app only counts whether there was keyboard or mouse input in each second to compute an activity level. What you type is never read or stored." } },
+   { "@type": "Question", "name": "Are screenshots required?", "acceptedAnswer": { "@type": "Answer", "text": "No. The owner chooses the screenshot interval and blur level (Off, Light, Medium or Strong) for the whole organization, and can turn app and website tracking off." } },
+   { "@type": "Question", "name": "Which operating systems are supported?", "acceptedAnswer": { "@type": "Answer", "text": "The desktop tracker is a native macOS app (macOS 14 or newer). The web dashboard, timesheets, boards, reports and meetings work in any modern browser on Windows, Linux or macOS, and manual time can be added from the browser." } },
+   { "@type": "Question", "name": "Can I import my time from Clockify?", "acceptedAnswer": { "@type": "Answer", "text": "Yes. Timesheets has an Import button that reads Clockify summary or detailed reports (xlsx or csv). When imported time overlaps existing time you choose to replace it or add it to the free time of that day." } },
+   { "@type": "Question", "name": "What do I need to host it?", "acceptedAnswer": { "@type": "Answer", "text": "Docker, or Bun 1.2+ (Node.js 22+ also works). A small VPS is enough. SQLite is used by default; set DATABASE_URL to use MySQL 8 or MariaDB 10.5+." } }
+  ]
+ }
+]
+</script>
+<link rel="icon" href="img/icon.svg" type="image/svg+xml">
+<style>
+  :root {
+    --bg: #0c0a1d; --bg2: #13112a; --card: #1a1836; --line: #2a2750; --text: #eceaf8; --muted: #9a97b8;
+    --brand: #818cf8; --brand2: #6366f1; --pink: #ec4899; --green: #4ade80; --amber: #fbbf24; --red: #f87171;
+    --grad: linear-gradient(120deg, #6366f1, #a855f7 45%, #ec4899 80%, #f97316);
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 17px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif; -webkit-font-smoothing: antialiased; }
+  a { color: var(--brand); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  code { font-family: var(--mono); font-size: .88em; background: var(--card); padding: 2px 6px; border-radius: 5px; }
+  .wrap { max-width: 1140px; margin: 0 auto; padding: 0 24px; }
+  .skip { position: absolute; left: -999px; }
+  .skip:focus { left: 12px; top: 12px; z-index: 99; background: var(--card); padding: 8px 12px; border-radius: 8px; }
+
+  nav { position: sticky; top: 0; z-index: 10; background: rgba(12, 10, 29, .85); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+  nav .wrap { display: flex; align-items: center; gap: 28px; height: 62px; }
+  .logo { font-weight: 800; font-size: 20px; color: var(--text); display: flex; gap: 10px; align-items: center; letter-spacing: -.02em; }
+  .logo img { width: 30px; height: 30px; border-radius: 8px; }
+  .logo:hover { text-decoration: none; }
+  nav .links { display: flex; gap: 22px; margin-left: auto; font-size: 15px; align-items: center; }
+  nav .links a { color: var(--muted); }
+  nav .links a:hover { color: var(--text); text-decoration: none; }
+  .gh { display: inline-flex; align-items: center; gap: 8px; background: var(--card); border: 1px solid var(--line); color: var(--text) !important; padding: 6px 12px; border-radius: 8px; }
+
+  header { padding: 84px 0 40px; text-align: center; position: relative; overflow: hidden; }
+  header::before { content: ""; position: absolute; inset: -220px 0 auto; height: 680px; background: radial-gradient(560px 300px at 38% 30%, rgba(99, 102, 241, .22), transparent 70%), radial-gradient(480px 260px at 66% 34%, rgba(236, 72, 153, .14), transparent 70%); pointer-events: none; }
+  .pill { display: inline-block; border: 1px solid var(--line); background: var(--bg2); color: var(--muted); border-radius: 99px; padding: 4px 14px; font-size: 14px; margin-bottom: 22px; position: relative; }
+  .pill b { color: var(--brand); }
+  h1 { font-size: clamp(40px, 6.4vw, 70px); line-height: 1.05; letter-spacing: -.035em; margin: 0 0 20px; position: relative; }
+  h1 em { font-style: normal; background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .lead { font-size: clamp(18px, 2.2vw, 21px); color: var(--muted); max-width: 740px; margin: 0 auto 34px; position: relative; }
+  .cta { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; position: relative; }
+  .btn { display: inline-flex; align-items: center; gap: 8px; padding: 12px 22px; border-radius: 10px; font-weight: 600; font-size: 16px; }
+  .btn.primary { background: var(--brand2); color: #fff; }
+  .btn.ghost { border: 1px solid var(--line); color: var(--text); background: var(--bg2); }
+  .btn:hover { text-decoration: none; filter: brightness(1.1); }
+  .install { margin: 34px auto 0; max-width: 760px; display: flex; align-items: center; background: #07061a; border: 1px solid var(--line); border-radius: 12px; padding: 4px 4px 4px 18px; font-family: var(--mono); font-size: 14.5px; text-align: left; position: relative; }
+  .install span { flex: 1; overflow-x: auto; white-space: nowrap; color: #d9d6ff; padding: 10px 0; }
+  .install span::before { content: "$ "; color: var(--muted); }
+  .copy { background: var(--card); color: var(--text); border: 0; border-radius: 8px; padding: 9px 14px; font: 600 13px/1 -apple-system, sans-serif; cursor: pointer; margin-left: 10px; }
+  .shot { margin: 56px auto 0; max-width: 1080px; border-radius: 14px; overflow: hidden; border: 1px solid var(--line); box-shadow: 0 30px 80px rgba(0, 0, 0, .55), 0 0 0 1px rgba(255, 255, 255, .02); position: relative; background: var(--bg2); }
+  .shot .bar { display: flex; gap: 7px; padding: 11px 14px; background: #1d1a3a; }
+  .shot .bar i { width: 11px; height: 11px; border-radius: 50%; background: #3d3a66; }
+  .shot .bar small { margin-left: 14px; color: var(--muted); font-family: var(--mono); font-size: 12px; }
+  .shot img { display: block; width: 100%; height: auto; }
+  .proof { display: flex; gap: 28px; justify-content: center; flex-wrap: wrap; margin-top: 30px; color: var(--muted); font-size: 15px; position: relative; }
+  .proof b { color: var(--text); }
+
+  section { padding: 100px 0 0; }
+  .eyebrow { color: var(--brand); font-weight: 700; font-size: 13.5px; text-transform: uppercase; letter-spacing: .12em; margin-bottom: 10px; }
+  h2 { font-size: clamp(30px, 4vw, 42px); letter-spacing: -.025em; line-height: 1.1; margin: 0 0 14px; }
+  .sub { color: var(--muted); max-width: 700px; margin: 0 0 40px; }
+
+  /* how it works */
+  .flow { display: grid; grid-template-columns: 1fr auto 1fr auto 1fr; gap: 18px; align-items: stretch; }
+  .node { background: var(--bg2); border: 1px solid var(--line); border-radius: 14px; padding: 22px; }
+  .node h3 { margin: 0 0 6px; font-size: 18px; }
+  .node p { margin: 0; color: var(--muted); font-size: 15px; }
+  .node .tag { font-family: var(--mono); font-size: 12px; color: var(--brand); margin-bottom: 10px; }
+  .arrows { display: grid; align-content: center; gap: 10px; color: var(--muted); font-family: var(--mono); font-size: 12px; text-align: center; }
+  .arrows b { display: block; color: var(--text); font-size: 22px; line-height: 1; }
+  .tracker { margin-top: 14px; background: #07061a; border: 1px solid var(--line); border-radius: 12px; padding: 14px; font-size: 13.5px; }
+  .tracker .row { display: flex; justify-content: space-between; align-items: center; }
+  .tracker .time { font: 700 26px/1.1 var(--mono); letter-spacing: -.02em; margin: 6px 0 2px; }
+  .tracker .proj { color: var(--muted); display: flex; align-items: center; gap: 6px; }
+  .tracker .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); display: inline-block; }
+  .tracker .stop { background: var(--red); color: #1a0505; border-radius: 7px; padding: 5px 12px; font-weight: 700; font-size: 12.5px; }
+  .tracker .meter { height: 6px; border-radius: 9px; background: var(--card); margin: 10px 0 4px; overflow: hidden; }
+  .tracker .meter i { display: block; height: 100%; width: 78%; background: var(--green); }
+  .tracker small { color: var(--muted); }
+  .mini { display: grid; gap: 6px; margin-top: 14px; }
+  .mini div { display: flex; justify-content: space-between; background: #07061a; border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; font-size: 13.5px; }
+  .mini span { color: var(--muted); }
+
+  /* features */
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .feat { background: var(--bg2); border: 1px solid var(--line); border-radius: 14px; padding: 22px; }
+  .feat .ic { font-size: 24px; margin-bottom: 8px; }
+  .feat h3 { margin: 0 0 6px; font-size: 17.5px; }
+  .feat p { margin: 0; color: var(--muted); font-size: 15px; }
+
+  /* tour */
+  .tour { display: grid; gap: 70px; }
+  .tour .item { display: grid; grid-template-columns: 5fr 7fr; gap: 44px; align-items: center; }
+  .tour .item:nth-child(even) { grid-template-columns: 7fr 5fr; }
+  .tour .item:nth-child(even) .txt { order: 2; }
+  .tour h3 { font-size: 26px; letter-spacing: -.02em; margin: 0 0 10px; line-height: 1.2; }
+  .tour p { color: var(--muted); margin: 0 0 12px; }
+  .tour ul { color: var(--muted); padding-left: 20px; margin: 0; font-size: 15.5px; }
+  .tour li { margin: 4px 0; }
+  .tour .pic { border-radius: 12px; overflow: hidden; border: 1px solid var(--line); box-shadow: 0 20px 60px rgba(0, 0, 0, .45); }
+  .tour .pic img { display: block; width: 100%; height: auto; }
+
+  /* privacy */
+  .privacy { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+  .privacy div { border: 1px solid var(--line); border-radius: 12px; padding: 18px; background: var(--bg2); }
+  .privacy b { display: block; margin-bottom: 4px; }
+  .privacy span { color: var(--muted); font-size: 14.5px; }
+
+  /* compare */
+  table { width: 100%; border-collapse: collapse; font-size: 15px; }
+  th, td { text-align: left; padding: 11px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; }
+  td.y { color: var(--green); font-weight: 700; }
+  td.n { color: var(--muted); }
+  .tablewrap { overflow-x: auto; }
+
+  /* install */
+  .split { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  .tabs { display: flex; gap: 6px; margin-bottom: -1px; flex-wrap: wrap; }
+  .tab { background: transparent; border: 1px solid transparent; border-bottom: 0; color: var(--muted); padding: 8px 14px; border-radius: 10px 10px 0 0; font: 600 14px/1 -apple-system, sans-serif; cursor: pointer; }
+  .tab.active { background: #07061a; border-color: var(--line); color: var(--text); }
+  pre { margin: 0; background: #07061a; border: 1px solid var(--line); border-radius: 0 12px 12px 12px; padding: 18px 20px; overflow-x: auto; font: 13.5px/1.65 var(--mono); color: #d6d3f0; }
+  pre.solo { border-radius: 12px; }
+  .c { color: #6f6b94; } .k { color: #a5b4fc; } .s { color: #f9c88b; }
+  .panel[hidden] { display: none; }
+  .steps { counter-reset: s; display: grid; gap: 12px; margin: 30px 0 0; padding: 0; list-style: none; }
+  .steps li { counter-increment: s; display: grid; grid-template-columns: 34px 1fr; gap: 12px; color: var(--muted); }
+  .steps li::before { content: counter(s); width: 30px; height: 30px; border-radius: 50%; background: var(--card); border: 1px solid var(--line); color: var(--text); display: grid; place-items: center; font-weight: 700; font-size: 14px; }
+  .steps b { color: var(--text); }
+
+  .faq { display: grid; gap: 10px; margin-top: 30px; }
+  .faq details { background: var(--bg2); border: 1px solid var(--line); border-radius: 12px; padding: 16px 20px; }
+  .faq summary { cursor: pointer; font-weight: 600; font-size: 17px; }
+  .faq p { color: var(--muted); margin: 10px 0 0; }
+  .final { margin: 110px 0 0; padding: 64px 24px; text-align: center; border-top: 1px solid var(--line); background: linear-gradient(180deg, rgba(99, 102, 241, .1), transparent); }
+  footer { padding: 32px 0 48px; color: var(--muted); font-size: 14px; }
+  footer .wrap { display: flex; justify-content: space-between; gap: 20px; flex-wrap: wrap; }
+
+  @media (max-width: 960px) {
+    .grid { grid-template-columns: 1fr 1fr; }
+    .privacy { grid-template-columns: 1fr 1fr; }
+    .flow { grid-template-columns: 1fr; }
+    .arrows { grid-auto-flow: column; justify-content: center; gap: 30px; }
+    .arrows b { transform: rotate(90deg); }
+    .split { grid-template-columns: 1fr; }
+    .tour .item, .tour .item:nth-child(even) { grid-template-columns: 1fr; gap: 22px; }
+    .tour .item:nth-child(even) .txt { order: 0; }
+    nav .links a:not(.gh) { display: none; }
+  }
+  @media (max-width: 560px) { .grid, .privacy { grid-template-columns: 1fr; } header { padding-top: 56px; } }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<nav aria-label="Main">
+  <div class="wrap">
+    <a class="logo" href="./"><img src="img/icon.svg" alt="" width="30" height="30">WorkPulse</a>
+    <div class="links">
+      <a href="#how">How it works</a>
+      <a href="#features">Features</a>
+      <a href="#privacy">Privacy</a>
+      <a href="#install">Install</a>
+      <a href="docs/">Docs</a>
+      <a href="#faq">FAQ</a>
+      <a class="gh" href="https://github.com/amanahcodeworks/workpulse">
+        <svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+        GitHub
+      </a>
+    </div>
+  </div>
+</nav>
+
+<header>
+  <div class="wrap">
+    <div class="pill"><b>Open source</b> · MIT · self-hosted</div>
+    <h1>Know where the time goes.<br><em>On your own server.</em></h1>
+    <p class="lead">WorkPulse is a free, open-source time tracker for remote teams: a native macOS menu bar app, activity levels, optional blurred screenshots, timesheets, kanban boards and reports. You host it, so the data never leaves your company.</p>
+    <div class="cta">
+      <a class="btn primary" href="#install">Get started →</a>
+      <a class="btn ghost" href="https://github.com/amanahcodeworks/workpulse">★ Star on GitHub</a>
+    </div>
+    <div class="install">
+      <span id="cmd">docker run -d -p 4000:4000 -e JWT_SECRET=$(openssl rand -hex 32) -v workpulse-data:/data ghcr.io/amanahcodeworks/workpulse</span>
+      <button class="copy" type="button" data-copy="cmd">Copy</button>
+    </div>
+    <div class="shot">
+      <div class="bar"><i></i><i></i><i></i><small>workpulse.your-company.com</small></div>
+      <img src="img/dashboard-dark.webp" alt="WorkPulse team dashboard: hours per day, time per project, top apps and websites, and the latest time entries of the team" width="1600" height="1000" fetchpriority="high">
+    </div>
+    <div class="proof">
+      <span><b>No seat limits</b> · no subscription</span>
+      <span><b>SQLite</b> or <b>MySQL</b></span>
+      <span><b>Docker</b> or <b>Bun</b></span>
+      <span>Keystrokes <b>never</b> recorded</span>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+<section id="how">
+  <div class="wrap">
+    <div class="eyebrow">How it works</div>
+    <h2>A tracker on the Mac, a dashboard in the browser.</h2>
+    <p class="sub">Each person runs the menu bar app. It sends time, activity and screenshots to your WorkPulse server, and managers see the team in the web dashboard.</p>
+    <div class="flow">
+      <div class="node">
+        <div class="tag">macOS menu bar</div>
+        <h3>Press Start</h3>
+        <p>Pick a project or a board card and start the timer. It keeps running when the popover is closed, and offline.</p>
+        <div class="tracker" aria-hidden="true">
+          <div class="row"><span class="proj"><i class="dot"></i>Website Redesign</span><span class="stop">Stop</span></div>
+          <div class="time">01:42:17</div>
+          <div class="meter"><i></i></div>
+          <small>Activity 78% · Today 6h 12m</small>
+        </div>
+      </div>
+      <div class="arrows"><span><b>→</b>time, activity</span><span><b>→</b>screenshots</span></div>
+      <div class="node">
+        <div class="tag">your server :4000</div>
+        <h3>Stores everything</h3>
+        <p>A small Bun server with SQLite or MySQL. Runs in one Docker container on any VPS, behind your own domain and HTTPS.</p>
+        <div class="mini" aria-hidden="true">
+          <div>time entries <span>SQLite / MySQL</span></div>
+          <div>screenshots <span>/data volume</span></div>
+          <div>updates <span>Ed25519-signed</span></div>
+        </div>
+      </div>
+      <div class="arrows"><span><b>→</b>live dashboard</span><span><b>←</b>approvals</span></div>
+      <div class="node">
+        <div class="tag">browser</div>
+        <h3>The team at a glance</h3>
+        <p>Who is working on what right now, hours per day and project, activity, earnings, pending manual time, and reports you can export.</p>
+        <div class="mini" aria-hidden="true">
+          <div>Worked · last week <span>90h 25m</span></div>
+          <div>Avg. activity <span>74%</span></div>
+          <div>Pending manual time <span>1</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="features">
+  <div class="wrap">
+    <div class="eyebrow">Features</div>
+    <h2>Everything a remote team needs to track time.</h2>
+    <p class="sub">The features of a paid employee time tracker, without per-seat pricing and without handing your team's screenshots to someone else's cloud.</p>
+    <div class="grid">
+      <div class="feat"><div class="ic">⏱️</div><h3>Native macOS tracker</h3><p>A Swift menu bar app: the timer in the menu bar, project switching, today's and this month's totals. Light on battery and memory.</p></div>
+      <div class="feat"><div class="ic">📈</div><h3>Activity levels</h3><p>Keyboard and mouse input is counted once per second to show how active each 10-minute slot was. Content is never read.</p></div>
+      <div class="feat"><div class="ic">💤</div><h3>Idle detection</h3><p>Away longer than the idle timeout? The app asks to keep or discard that time. Laptop sleep is detected too.</p></div>
+      <div class="feat"><div class="ic">📸</div><h3>Blurred screenshots</h3><p>Random screenshots per interval, blurred Off, Light, Medium or Strong. Screenshots can be deleted from the timeline, and owners can turn them off.</p></div>
+      <div class="feat"><div class="ic">🧭</div><h3>Apps &amp; websites</h3><p>Time per app and per website domain (never full URLs), per person and for the whole team.</p></div>
+      <div class="feat"><div class="ic">📶</div><h3>Works offline</h3><p>No internet? Tracking continues and a persistent queue syncs when you are back. The app recovers after a crash.</p></div>
+      <div class="feat"><div class="ic">🗓️</div><h3>Timeline &amp; timesheets</h3><p>A 24-hour bar per day, weekly timesheets, manual time with a required note, and optional approval by a manager.</p></div>
+      <div class="feat"><div class="ic">🗂️</div><h3>Kanban boards</h3><p>A board per project with labels, members, due dates, checklists and comments. Start tracking straight from a card.</p></div>
+      <div class="feat"><div class="ic">📊</div><h3>Reports &amp; CSV</h3><p>Totals, tracked vs manual, activity, idle and earnings by day and project, filtered by member, exported to CSV.</p></div>
+      <div class="feat"><div class="ic">💵</div><h3>Rates &amp; limits</h3><p>Hourly rates and currency per member, earnings on the dashboard, and a warning when someone goes over their weekly limit.</p></div>
+      <div class="feat"><div class="ic">📥</div><h3>Import from Clockify</h3><p>Bring old time in from xlsx or csv reports. Overlapping time is either replaced or added to the free time of that day.</p></div>
+      <div class="feat"><div class="ic">🎥</div><h3>Video meetings</h3><p>Optional: screen share, camera and mic with a self-hosted LiveKit server, from the Mac app or any browser.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="tour">
+  <div class="wrap">
+    <div class="eyebrow">A closer look</div>
+    <h2>Built for the questions managers actually ask.</h2>
+    <p class="sub">“What did we work on last month?” “Who is over their hours?” “Where did Thursday afternoon go?”</p>
+    <div class="tour">
+      <div class="item">
+        <div class="txt">
+          <h3>Timeline: one day, slot by slot</h3>
+          <p>Every 10 minutes shows its activity level and screenshot, with the time entries by project underneath.</p>
+          <ul><li>Delete a slot or a range of time</li><li>Add manual time for meetings away from the computer</li><li>Apps and websites used that day</li></ul>
+        </div>
+        <div class="pic"><img src="img/timeline-light.webp" alt="Timeline of one member's day: activity bars per 10-minute slot and blurred screenshots" width="1600" height="1000" loading="lazy"></div>
+      </div>
+      <div class="item">
+        <div class="txt">
+          <h3>Boards that know how long a task took</h3>
+          <p>Plan work on a kanban board per project. Time tracked or logged on a card adds up, so you see hours per task.</p>
+          <ul><li>Drag and drop lists and cards</li><li>Labels, members, due dates, checklists</li><li>Rich-text descriptions, comments and activity log</li><li>Calendar view of due dates</li></ul>
+        </div>
+        <div class="pic"><img src="img/boards-light.webp" alt="Kanban board with To do, In progress and Done lists, labels, due dates and members" width="1600" height="1000" loading="lazy"></div>
+      </div>
+      <div class="item">
+        <div class="txt">
+          <h3>Reports for payroll and clients</h3>
+          <p>Pick a date range or a preset, filter by member and project, and export to CSV.</p>
+          <ul><li>Total, tracked, manual and idle time</li><li>Average activity and earnings</li><li>Charts per day and per project</li></ul>
+        </div>
+        <div class="pic"><img src="img/reports-light.webp" alt="Reports page with totals, time per day chart and time per project" width="1600" height="1000" loading="lazy"></div>
+      </div>
+      <div class="item">
+        <div class="txt">
+          <h3>Timesheets with approvals</h3>
+          <p>A weekly view of everyone's time. Filter by type (manual or tracker) and status (approved, pending, rejected).</p>
+          <ul><li>Manual time requires a note</li><li>Optional manager approval for manual time</li><li>Import from Clockify xlsx or csv</li></ul>
+        </div>
+        <div class="pic"><img src="img/timesheets-light.webp" alt="Weekly timesheet with time per day and project" width="1600" height="1000" loading="lazy"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="privacy">
+  <div class="wrap">
+    <div class="eyebrow">Privacy</div>
+    <h2>Monitoring that respects people.</h2>
+    <p class="sub">Tracking only runs while the timer runs, and the owner sets the policy for the whole organization in Settings.</p>
+    <div class="privacy">
+      <div><b>No keylogging</b><span>Only the fact that a key or the mouse was used in a second is counted. What was typed is never read.</span></div>
+      <div><b>Blur you can see</b><span>Off, Light, Medium (text unreadable) or Strong, with a live preview before you save.</span></div>
+      <div><b>Domains, not URLs</b><span>Website tracking stores the domain only, and can be turned off with app tracking.</span></div>
+      <div><b>Your server</b><span>Self-hosted. No telemetry, no third-party cloud, and you can delete an organization with all its data.</span></div>
+    </div>
+  </div>
+</section>
+
+<section id="compare">
+  <div class="wrap">
+    <div class="eyebrow">Compared</div>
+    <h2>Open source, with the features of the paid ones.</h2>
+    <p class="sub">A rough comparison with typical hosted time trackers that offer screenshots and activity levels.</p>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th scope="col"></th><th scope="col">WorkPulse</th><th scope="col">Typical hosted tracker</th></tr></thead>
+        <tbody>
+          <tr><td>Price</td><td class="y">Free, MIT license</td><td class="n">Per user, per month</td></tr>
+          <tr><td>Where the data lives</td><td class="y">Your server</td><td class="n">Vendor's cloud</td></tr>
+          <tr><td>Activity levels &amp; idle detection</td><td class="y">Yes</td><td>Yes</td></tr>
+          <tr><td>Screenshots with adjustable blur</td><td class="y">Yes</td><td>Often, on higher plans</td></tr>
+          <tr><td>Kanban boards with time per card</td><td class="y">Yes</td><td class="n">Usually a separate tool</td></tr>
+          <tr><td>Video meetings</td><td class="y">Yes, self-hosted LiveKit</td><td class="n">Usually a separate tool</td></tr>
+          <tr><td>Source code you can audit and change</td><td class="y">Yes</td><td class="n">No</td></tr>
+          <tr><td>Desktop tracker</td><td>macOS</td><td>macOS, Windows, Linux</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section id="install">
+  <div class="wrap">
+    <div class="eyebrow">Install</div>
+    <h2>Running on your server in minutes.</h2>
+    <p class="sub">Start the server, create your workspace in the browser, add the team, and install the Mac app. The <a href="docs/">installation guide</a> covers HTTPS, MySQL, backups, updates and meetings.</p>
+    <div class="split">
+      <div>
+        <div class="tabs" role="tablist" aria-label="Server installation">
+          <button class="tab active" type="button" data-tab="docker">Docker</button>
+          <button class="tab" type="button" data-tab="compose">Compose</button>
+          <button class="tab" type="button" data-tab="bun">From source</button>
+        </div>
+        <pre class="panel" id="docker"><span class="k">docker</span> run -d --name workpulse \
+  -p 4000:4000 \
+  -e JWT_SECRET=<span class="s">"$(openssl rand -hex 32)"</span> \
+  -v workpulse-data:/data \
+  --restart unless-stopped \
+  ghcr.io/amanahcodeworks/workpulse
+<span class="c"># open http://localhost:4000 → Create a workspace</span></pre>
+        <pre class="panel" id="compose" hidden><span class="k">services</span>:
+  <span class="k">workpulse</span>:
+    <span class="k">image</span>: <span class="s">ghcr.io/amanahcodeworks/workpulse:latest</span>
+    <span class="k">restart</span>: <span class="s">unless-stopped</span>
+    <span class="k">ports</span>: [<span class="s">"4000:4000"</span>]
+    <span class="k">environment</span>:
+      <span class="k">JWT_SECRET</span>: <span class="s">${JWT_SECRET}</span>      <span class="c"># openssl rand -hex 32</span>
+      <span class="k">DATABASE_URL</span>: <span class="s">${DATABASE_URL:-}</span> <span class="c"># empty = SQLite</span>
+    <span class="k">volumes</span>: [<span class="s">"workpulse-data:/data"</span>]
+<span class="k">volumes</span>:
+  <span class="k">workpulse-data</span>:</pre>
+        <pre class="panel" id="bun" hidden><span class="c"># Bun 1.2+ (https://bun.sh)</span>
+<span class="k">git</span> clone https://github.com/amanahcodeworks/workpulse
+<span class="k">cd</span> workpulse
+<span class="k">bun</span> install
+<span class="k">bun</span> run seed      <span class="c"># optional demo data</span>
+<span class="k">bun</span> run start     <span class="c"># http://localhost:4000</span></pre>
+      </div>
+      <div>
+        <div class="tabs"><button class="tab active" type="button" style="cursor:default">Mac app (macOS 14+, Xcode)</button></div>
+        <pre><span class="c"># in your clone, after bun install</span>
+<span class="c"># once: a stable signing identity, so macOS keeps</span>
+<span class="c"># the Screen Recording permission across updates</span>
+desktop/scripts/make-codesign-cert.sh
+
+<span class="c"># build WorkPulse.app and open it</span>
+<span class="k">bun</span> run desktop
+
+<span class="c"># copy to Applications for daily use</span>
+<span class="k">cp</span> -R desktop/build/WorkPulse.app /Applications/</pre>
+      </div>
+    </div>
+    <ol class="steps">
+      <li><span><b>Create your workspace.</b> Open the server in a browser and choose <i>Create a workspace</i>. You become its owner.</span></li>
+      <li><span><b>Add projects and people.</b> Create projects with colours and clients, then add members with a role, hourly rate, weekly limit and a temporary password.</span></li>
+      <li><span><b>Set the policy.</b> Screenshot interval and blur, idle timeout, app and website tracking, manual time approval, currency.</span></li>
+      <li><span><b>Install the tracker.</b> Each member signs in to the Mac app with your server URL. The <i>Desktop app</i> page of the dashboard shows the URL and download link.</span></li>
+    </ol>
+  </div>
+</section>
+
+<section id="faq">
+  <div class="wrap">
+    <div class="eyebrow">FAQ</div>
+    <h2>Questions teams ask.</h2>
+    <div class="faq">
+      <details><summary>Is WorkPulse free?</summary><p>Yes. WorkPulse is open source under the MIT license. There are no seats, plans or paid features: you run it on your own server, for as many people as you like.</p></details>
+      <details><summary>Where is my data stored?</summary><p>On your own server. WorkPulse is self-hosted: time entries, activity and screenshots are kept in your SQLite or MySQL database and your data folder. Nothing is sent to a third party.</p></details>
+      <details><summary>Does WorkPulse record keystrokes?</summary><p>No. The desktop app only counts whether there was keyboard or mouse input in each second to compute an activity level. What you type is never read or stored.</p></details>
+      <details><summary>Are screenshots required?</summary><p>No. The owner chooses the screenshot interval and blur level (Off, Light, Medium or Strong) for the whole organization, and can turn app and website tracking off.</p></details>
+      <details><summary>Which operating systems are supported?</summary><p>The desktop tracker is a native macOS app (macOS 14 or newer). The web dashboard, timesheets, boards, reports and meetings work in any modern browser on Windows, Linux or macOS, and manual time can be added from the browser.</p></details>
+      <details><summary>Can I import my time from Clockify?</summary><p>Yes. Timesheets has an Import button that reads Clockify summary or detailed reports (xlsx or csv). When imported time overlaps existing time you choose to replace it or add it to the free time of that day.</p></details>
+      <details><summary>What do I need to host it?</summary><p>Docker, or Bun 1.2+ (Node.js 22+ also works). A small VPS is enough. SQLite is used by default; set <code>DATABASE_URL</code> to use MySQL 8 or MariaDB 10.5+.</p></details>
+    </div>
+  </div>
+</section>
+</main>
+
+<div class="final">
+  <h2>Track time without renting your data.</h2>
+  <p class="sub" style="margin:0 auto 28px">WorkPulse is free and open source under the MIT license. Issues, ideas and pull requests are welcome.</p>
+  <div class="cta">
+    <a class="btn primary" href="docs/">Read the installation guide</a>
+    <a class="btn ghost" href="https://github.com/amanahcodeworks/workpulse">View on GitHub</a>
+  </div>
+</div>
+<footer>
+  <div class="wrap">
+    <span>WorkPulse · MIT License · by <a href="https://github.com/amanahcodeworks">amanahcodeworks</a> · <a href="docs/">Docs</a> · <a href="https://github.com/amanahcodeworks/workpulse/blob/main/CONTRIBUTING.md">Contributing</a></span>
+    <span>Not affiliated with Clockify, Hubstaff, Traqq or Apple.</span>
+  </div>
+</footer>
+<script>
+  document.querySelectorAll('[data-copy]').forEach((btn) => btn.addEventListener('click', async () => {
+    await navigator.clipboard.writeText(document.getElementById(btn.dataset.copy).textContent);
+    btn.textContent = 'Copied!';
+    setTimeout(() => (btn.textContent = 'Copy'), 1500);
+  }));
+  document.querySelectorAll('.tab[data-tab]').forEach((tab) => tab.addEventListener('click', () => {
+    const group = tab.parentElement;
+    group.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t === tab));
+    group.parentElement.querySelectorAll('.panel').forEach((p) => (p.hidden = p.id !== tab.dataset.tab));
+  }));
+</script>
+</body>
+</html>

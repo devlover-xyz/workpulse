@@ -1,129 +1,129 @@
-# WorkPulse
+<p align="center">
+  <a href="https://amanahcodeworks.github.io/workpulse/"><img src="docs/images/dashboard-dark.png" alt="WorkPulse team dashboard" width="820"></a>
+</p>
 
-Aplikasi pelacak waktu & produktivitas karyawan (terinspirasi Traqq): tracker desktop **native macOS (Swift/SwiftUI)** + dashboard web + API.
+<h1 align="center">WorkPulse</h1>
 
-## Fitur
+<p align="center">
+  <b>The open-source time tracker you host yourself.</b><br>
+  A native macOS menu bar tracker with activity levels and optional blurred screenshots, plus a web
+  dashboard with timesheets, kanban boards, reports and video meetings.
+</p>
 
-| Area | Fitur |
+<p align="center">
+  <a href="https://github.com/amanahcodeworks/workpulse/actions/workflows/ci.yml"><img src="https://github.com/amanahcodeworks/workpulse/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/amanahcodeworks/workpulse/pkgs/container/workpulse"><img src="https://img.shields.io/badge/docker-ghcr.io%2Famanahcodeworks%2Fworkpulse-2496ED?logo=docker&logoColor=white" alt="Docker image"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT License"></a>
+  <img src="https://img.shields.io/badge/macOS-14%2B-black?logo=apple" alt="macOS 14+">
+</p>
+
+<p align="center">
+  <a href="https://amanahcodeworks.github.io/workpulse/">Website</a> ·
+  <a href="docs/installation.md">Install</a> ·
+  <a href="docs/desktop-app.md">Desktop app</a> ·
+  <a href="docs/configuration.md">Configuration</a> ·
+  <a href="CONTRIBUTING.md">Contributing</a>
+</p>
+
+---
+
+Remote teams want to know where the time goes: for payroll, for client invoices, and to see who is
+overloaded. Most trackers that do this are paid per seat and keep your team's screenshots in their
+cloud.
+
+**WorkPulse** runs on your own server. Each person tracks time with a light native Mac app, and
+managers see the team in a web dashboard. It is free, MIT licensed, and has no seat limits.
+
+## Features
+
+| Area | What you get |
 |---|---|
-| **Desktop tracker** (native Swift, menu bar macOS 14+) | Start/stop timer per proyek, ganti proyek, tingkat aktivitas (input keyboard/mouse per detik, isi ketikan tidak pernah direkam), deteksi idle + dialog *Keep / Discard*, total jam hari ini & bulan ini, deteksi laptop sleep, screenshot acak per interval (bisa diburamkan), pelacakan aplikasi & domain website, mode offline dengan antrean persisten + sinkronisasi otomatis, pemulihan setelah crash, timer langsung di menu bar |
-| **Dashboard** | Siapa yang sedang online & mengerjakan proyek apa, jam hari ini/minggu ini, rata-rata aktivitas, penghasilan, peringatan melebihi batas jam mingguan, screenshot terbaru |
-| **Timeline** | Bar 24 jam, slot 10 menit berisi % aktivitas + screenshot (bisa dihapus), daftar entri, tambah waktu manual, aplikasi & website |
-| **Timesheet** | Tampilan mingguan, input waktu manual (wajib catatan; kalau bentrok dengan jam yang sudah ada — otomatis maupun manual — muncul konfirmasi lalu bagian yang bertabrakan ditimpa; default langsung disetujui, bisa diubah jadi perlu persetujuan manager di Pengaturan) |
-| **Boards** | Satu board kanban per proyek: list & kartu dengan drag & drop, deskripsi dengan editor WYSIWYG (tebal, miring, judul, daftar, kutipan, kode, tautan), label warna, anggota, due date, checklist, komentar, log aktivitas, arsip, pencarian/filter, tampilan kalender; waktu manual bisa dicatat ke kartu sehingga terlihat jam per tugas; tombol **Start tracking** di kartu membuka aplikasi desktop (tautan `workpulse://`) dan menjalankan timer pada kartu itu |
-| **Laporan** | Rentang tanggal & preset, filter anggota/proyek, total/tracked/manual/aktivitas/idle/penghasilan, grafik per hari & per proyek, ekspor CSV |
-| **Tim & proyek** | Peran owner/manager/member, tarif per jam, batas jam mingguan, nonaktifkan akun, proyek dengan warna/klien/arsip |
-| **Pengaturan** | Interval screenshot, level blur (Off / Ringan / Sedang / Kuat, dengan preview), timeout idle, tracking aplikasi/URL, persetujuan waktu manual, mata uang |
-| **Meeting** (opsional, LiveKit) | Video call ala Google Meet: share screen, webcam, mic, banyak peserta dalam satu room. Ringan karena pakai SFU (tiap peserta kirim 1 stream) + simulcast + hardware encode. Room per proyek atau ad-hoc. **Mac native** (di dalam app tracker, screen share via ScreenCaptureKit) dan **web** (dashboard, untuk Windows/OS lain) join room yang sama. Dibuka dari tombol "Start meeting" di tracker, menu **Meetings** di dashboard, atau tautan `workpulse://meet` |
+| **Desktop tracker** (native Swift, macOS 14+) | Start/stop per project or board card, timer in the menu bar, activity level from keyboard/mouse input counted per second (what you type is never recorded), idle detection with *Keep / Discard*, sleep detection, random screenshots with adjustable blur, app and website-domain tracking, offline queue with automatic sync, crash recovery, signed automatic updates |
+| **Dashboard** | Who is working on what right now; any date range (today, last week, last month, this year…) with hours per day, projects, apps & websites, activity, earnings, weekly limits and pending manual time |
+| **Timeline** | A 24-hour bar per day, 10-minute slots with activity and screenshots, time entries, apps and websites; delete time or add manual time |
+| **Timesheets** | Weekly view, manual time with a required note and optional manager approval, overlap handling (replace the overlapping time), filters by type and status, **import from Clockify** xlsx/csv reports |
+| **Boards** | A kanban board per project: drag and drop, rich-text descriptions, labels, members, due dates, checklists, comments, activity log, archive, search, calendar view; time per card, and *Start tracking* opens the Mac app on that card |
+| **Reports** | Date ranges and presets, filters by member and project, total/tracked/manual/activity/idle/earnings, charts by day and project, CSV export |
+| **Team & projects** | Owner/manager/member roles, hourly rates, weekly limits, deactivating accounts, projects with colours, clients and archive |
+| **Settings** | Screenshot interval and blur (Off / Light / Medium / Strong, with preview), idle timeout, app/website tracking, manual time approval, currency |
+| **Meetings** (optional) | Screen share, camera and mic with a self-hosted [LiveKit](https://livekit.io) server, from the Mac app or any browser |
 
-## Menjalankan (Bun)
+<p align="center">
+  <img src="docs/images/timeline-light.png" alt="Timeline with activity per 10-minute slot and blurred screenshots" width="49%">
+  <img src="docs/images/boards-light.png" alt="Kanban board" width="49%">
+</p>
 
-Kebutuhan: [Bun](https://bun.sh) ≥ 1.2, Xcode (untuk aplikasi desktop), macOS 14+.
+## Quick start
+
+```bash
+docker run -d --name workpulse \
+  -p 4000:4000 \
+  -e JWT_SECRET="$(openssl rand -hex 32)" \
+  -v workpulse-data:/data \
+  ghcr.io/amanahcodeworks/workpulse
+```
+
+Open **http://localhost:4000**, choose **Create a workspace**, add projects and members, then build
+the [Mac app](docs/desktop-app.md):
+
+```bash
+git clone https://github.com/amanahcodeworks/workpulse && cd workpulse
+bun install
+desktop/scripts/make-codesign-cert.sh   # once: stable signature, so macOS keeps its permissions
+bun run desktop                         # builds desktop/build/WorkPulse.app and opens it
+```
+
+Or run the server from source with [Bun](https://bun.sh) 1.2+:
 
 ```bash
 bun install
-bun run seed        # opsional: data demo (demo@workpulse.test / password123)
-bun run start       # build dashboard + server di http://localhost:4000
-bun run desktop     # build & buka WorkPulse.app (ikon/timer muncul di menu bar)
+bun run seed     # optional: demo data (demo@workpulse.test / password123)
+bun run start    # http://localhost:4000
 ```
 
-Mode pengembangan (dua terminal): `bun run dev:server` (API :4000, auto-reload) dan `bun run dev:web` (Vite :5173, proxy ke :4000).
+The [installation guide](docs/installation.md) covers Docker Compose, MySQL, HTTPS with Nginx,
+backups and upgrades. [Configuration](docs/configuration.md) lists the environment variables,
+organization settings and meeting setup.
 
-### Database: MySQL atau SQLite
+## How it works
 
-Kalau `DATABASE_URL` diisi, server memakai MySQL 8 / MariaDB 10.5+ (skema di `server/migrations-mysql/`, dibuat
-otomatis saat start). Kalau kosong, server memakai file SQLite di `DATA_DIR` (praktis untuk development).
+```
+ Mac app (menu bar)  ──time, activity, screenshots──▶  WorkPulse server  ◀──  web dashboard
+ Swift, offline queue                                  Bun + SQLite/MySQL      React, any browser
+                                                       one Docker container
+```
+
+- **server/**: a [Hono](https://hono.dev) API on Bun with SQLite (`node:sqlite`) or MySQL. It also
+  serves the dashboard. It runs on Node.js 22+ too.
+- **web/**: React 18 + Vite + Recharts.
+- **desktop/**: a Swift package. The sensors use system APIs directly: `CGEventSource` for idle time
+  (one call per second), `NSWorkspace` for the active app, and `ScreenCaptureKit` for screenshots
+  (once per interval). While the timer runs it uses about 75–80 MB of RAM and 0.3% CPU.
+
+The tracker is macOS only for now. People on Windows or Linux can use the dashboard in a browser for
+manual time, boards, reports and meetings. A tracker for another OS can use the same server API.
+
+## Privacy
+
+- Keystrokes are never recorded, only whether there was input in each second.
+- Tracking only runs while the timer runs.
+- Website tracking stores domains, never full URLs.
+- The organization owner decides on screenshots, blur and app/website tracking.
+- Everything stays on your server: no telemetry, no third-party cloud.
+
+## Tests
 
 ```bash
-DATABASE_URL=mysql://workpulse:password@127.0.0.1:3306/workpulse bun run start
+cd server && bun test      # API tests (TEST_DATABASE_URL=mysql://… runs them against MySQL)
+cd desktop && swift test   # tracker engine and update verification
+bun run test:e2e           # Playwright: the browser and the real WorkPulse.app
 ```
 
-Memindahkan data SQLite lama ke MySQL (sekali saja; skrip menolak jalan kalau database MySQL sudah berisi data):
-`DATABASE_URL=mysql://… bun server/src/migrate-to-mysql.js data/workpulse.db`.
-Test API terhadap MySQL (database sementara dibuat lalu dihapus): `TEST_DATABASE_URL=mysql://root@127.0.0.1:3306 bun test`.
+## Contributing
 
-Variabel lingkungan server: `PORT`, `DATA_DIR`, `DB_FILE`, `DATABASE_URL`, `JWT_SECRET` (wajib di production), contoh:
-`JWT_SECRET=rahasia-panjang PORT=8080 bun run start`. Server juga tetap jalan di Node 22+: `node server/src/index.js`.
+Issues and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md), and report security
+issues privately as described in [SECURITY.md](SECURITY.md).
 
-`desktop/scripts/build-app.sh` menghasilkan `desktop/build/WorkPulse.app` (~49 MB sejak fitur meeting: framework WebRTC + LiveKit ikut dibundel). Salin ke `/Applications` untuk dipakai sehari-hari.
-Beri izin *Screen Recording* (screenshot) dan *Automation* (domain browser) saat diminta macOS. Sesi login disimpan di `~/Library/Application Support/WorkPulse` (izin file 600).
+## License
 
-## Deploy ke server (154.26.139.37 — Docker di belakang Nginx)
-
-Server produksi yang sama dengan amphuri-web-v2, BTU, dan DSL. WorkPulse berjalan sebagai container Docker
-yang hanya mendengarkan `127.0.0.1:4100`; Nginx server (vhost `/etc/nginx/conf.d/workpulse.conf`) meneruskan
-`workpulse.amanahworks.com` ke sana, HTTPS oleh Certbot. Database di MySQL host lewat socket yang di-mount ke container (`DATABASE_URL=mysql://workpulse:…@localhost/workpulse?socket=/var/run/mysqld/mysqld.sock` di `/opt/workpulse/.env`); screenshot di volume `workpulse-data`.
-
-1. DNS (Cloudflare, zone amanahworks.com): record **A** `workpulse` → `154.26.139.37`.
-2. Konfigurasi: `.deploy.conf` (contoh `.deploy.conf.example`, key SSH `~/.ssh/amanahcodeworks`).
-3. Deploy:
-   ```bash
-   bun run deploy -- --check   # hanya memeriksa server (Docker, Nginx, port, vhost, sertifikat)
-   bun run deploy              # upload → docker compose up → vhost Nginx (sekali) → certbot (sekali)
-   ```
-   `JWT_SECRET` dibuat acak di server pada deploy pertama (`/opt/workpulse/.env`). Vhost tidak pernah ditimpa;
-   Nginx hanya di-reload jika `nginx -t` lolos.
-4. Backup: `deploy/backup.sh` → `./backups/workpulse-<waktu>.tar.gz`.
-
-Log: `ssh -i ~/.ssh/amanahcodeworks root@154.26.139.37 'docker logs -f workpulse'`.
-
-## Update otomatis (OTA) aplikasi desktop
-
-Aplikasi mengecek `https://workpulse.amanahworks.com/downloads/latest.json` saat dibuka dan tiap 6 jam (juga tombol *Check for updates*). Jika ada versi baru muncul banner **Install & Restart**: arsip diunduh, SHA-256 + tanda tangan **Ed25519** diverifikasi dengan kunci publik di dalam aplikasi (tanda tangan juga mengikat nomor versi/build → update palsu & downgrade ditolak), lalu aplikasi mengganti dirinya dan terbuka kembali. Timer dihentikan & data disinkron dulu.
-
-```bash
-desktop/scripts/keygen.sh                       # SEKALI: buat kunci (sudah dibuat) — backup ~/.config/workpulse/update_signing_key
-bun run desktop:release 1.2.0 "Catatan rilis"   # build + zip + tanda tangan → web/public/downloads/
-bun run deploy                                  # publikasikan; aplikasi terpasang akan menawarkan update
-```
-
-Versi ada di `desktop/VERSION`, nomor build di `desktop/BUILD_NUMBER` (dinaikkan otomatis oleh skrip rilis).
-**Kunci privat hilang = tidak bisa mengirim update lagi** ke aplikasi yang sudah terpasang (harus instal ulang manual).
-
-## Meeting video (LiveKit) — opsional
-
-Fitur meeting mati total kalau `LIVEKIT_*` tidak diisi (dashboard menyembunyikan menu, app desktop menyembunyikan tombol, `/api/meet/token` balas 503). Server **tidak pernah merelai media** — ia hanya menandatangani token join; audio/video/share mengalir langsung antara klien dan SFU lewat WebRTC.
-
-Cara mengaktifkan di server produksi:
-
-1. `.env` (`/opt/workpulse/.env`): kunci acak, URL publik, dan profil compose supaya `bun run deploy` ikut menjaga SFU tetap jalan:
-   ```bash
-   LIVEKIT_API_KEY=$(openssl rand -hex 12)
-   LIVEKIT_API_SECRET=$(openssl rand -hex 32)
-   LIVEKIT_URL=wss://workpulse.amanahworks.com
-   COMPOSE_PROFILES=meet
-   ```
-   `LIVEKIT_API_KEY`/`LIVEKIT_API_SECRET` dipakai app **dan** service `livekit` (lewat `LIVEKIT_KEYS`), jadi harus sama.
-2. Nginx: di vhost `workpulse.conf` yang sudah ada, tambahkan `location /rtc` yang mem-proxy WebSocket ke `127.0.0.1:7880` (klien LiveKit selalu menyambung ke `<URL>/rtc`). Dengan begitu tidak perlu subdomain, DNS, atau sertifikat baru, dan tetap jalan di belakang Cloudflare. Alternatif subdomain terpisah: `deploy/nginx/workpulse-meet.conf`.
-3. Firewall: **UDP 50000-50200** dan **TCP 7881** harus bisa dijangkau dari internet (jalur media WebRTC, langsung ke IP server, tidak lewat Nginx/Cloudflare).
-4. Jalankan SFU: `docker compose --profile meet up -d` (service `livekit`, `network_mode: host`).
-
-Lokal/dev: jalankan `livekit-server --dev` (key/secret `devkey`/`secret`) lalu set `LIVEKIT_URL=ws://localhost:7880 LIVEKIT_API_KEY=devkey LIVEKIT_API_SECRET=secret`.
-
-Klien: **web** (`web/`, paket `@livekit/components-react` + `livekit-client`, dimuat lazy jadi bundel utama tetap ramping) menyajikan halaman **Meetings**; **Mac native** (`desktop/`, paket `client-sdk-swift`) membuka jendela meeting dari tombol *Start meeting*. Keduanya join room yang sama (di-namespace per organisasi), jadi tim campuran Mac + Windows bisa rapat bareng.
-
-## Pengujian
-
-```bash
-bun run test       # semua: unit + E2E
-bun run test:unit  # 11 tes API server + 24 tes XCTest (engine tracker + verifikasi update)
-bun run test:e2e   # 8 tes Playwright (browser + WorkPulse.app native asli)
-```
-
-Tes E2E mencakup: registrasi & setup lewat UI, engine tracker → dashboard/timeline/laporan/CSV/aplikasi, alur persetujuan waktu manual, isolasi hak akses, serta WorkPulse.app asli (login, tracking, idle keep/discard, muncul online di dashboard, offline lalu sinkron ulang, sesi tetap ada setelah restart, keluar dengan bersih). Aplikasi dikendalikan lewat hook otomasi khusus tes (`WP_E2E_DIR`) yang memanggil fungsi yang sama dengan tombol UI; klik UI SwiftUI-nya sendiri tidak diotomasi.
-
-## Struktur
-
-```
-server/   Hono API di Bun + SQLite (node:sqlite); migrations/ = skema database
-web/      React 18 + Vite + Recharts
-desktop/  Swift package: WorkPulseCore (engine, tanpa UI, dites XCTest),
-          WorkPulse (app menu bar SwiftUI + sensor macOS), WorkPulseSim (alat tes)
-e2e/      Playwright
-```
-
-## Kenapa native
-
-Sensor memakai API sistem langsung: `CGEventSource` (waktu idle, 1 panggilan/detik), `NSWorkspace` (aplikasi aktif), `ScreenCaptureKit` (screenshot hanya 1× per interval). Hasil ukur saat timer berjalan: ±75–80 MB RAM, ±0,3% CPU, bundle 1,2 MB.
-
-Catatan: aplikasi desktop (tracker) saat ini hanya untuk macOS. Untuk Windows perlu klien terpisah (mis. C#/.NET) yang memakai API server yang sama. Khusus **meeting**, pengguna Windows/OS lain cukup pakai halaman **Meetings** di dashboard web (browser) — join room yang sama dengan pengguna Mac native.
+[MIT](LICENSE). WorkPulse is not affiliated with Clockify, Hubstaff, Traqq or Apple.
