@@ -1,5 +1,5 @@
 <p align="center">
-  <a href="https://amanahcodeworks.github.io/workpulse/"><img src="docs/images/dashboard-dark.png" alt="WorkPulse team dashboard" width="820"></a>
+  <a href="https://devlover-xyz.github.io/workpulse/"><img src="docs/images/dashboard-dark.png" alt="WorkPulse team dashboard" width="820"></a>
 </p>
 
 <h1 align="center">WorkPulse</h1>
@@ -11,14 +11,14 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/amanahcodeworks/workpulse/actions/workflows/ci.yml"><img src="https://github.com/amanahcodeworks/workpulse/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <a href="https://github.com/amanahcodeworks/workpulse/pkgs/container/workpulse"><img src="https://img.shields.io/badge/docker-ghcr.io%2Famanahcodeworks%2Fworkpulse-2496ED?logo=docker&logoColor=white" alt="Docker image"></a>
+  <a href="https://github.com/devlover-xyz/workpulse/actions/workflows/ci.yml"><img src="https://github.com/devlover-xyz/workpulse/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/devlover-xyz/workpulse/pkgs/container/workpulse"><img src="https://img.shields.io/badge/docker-ghcr.io%2Fdevlover-xyz%2Fworkpulse-2496ED?logo=docker&logoColor=white" alt="Docker image"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT License"></a>
   <img src="https://img.shields.io/badge/macOS-14%2B-black?logo=apple" alt="macOS 14+">
 </p>
 
 <p align="center">
-  <a href="https://amanahcodeworks.github.io/workpulse/">Website</a> ·
+  <a href="https://devlover-xyz.github.io/workpulse/">Website</a> ·
   <a href="docs/installation.md">Install</a> ·
   <a href="docs/desktop-app.md">Desktop app</a> ·
   <a href="docs/configuration.md">Configuration</a> ·
@@ -60,14 +60,14 @@ docker run -d --name workpulse \
   -p 4000:4000 \
   -e JWT_SECRET="$(openssl rand -hex 32)" \
   -v workpulse-data:/data \
-  ghcr.io/amanahcodeworks/workpulse
+  ghcr.io/devlover-xyz/workpulse
 ```
 
 Open **http://localhost:4000**, choose **Create a workspace**, add projects and members, then build
 the [Mac app](docs/desktop-app.md):
 
 ```bash
-git clone https://github.com/amanahcodeworks/workpulse && cd workpulse
+git clone https://github.com/devlover-xyz/workpulse && cd workpulse
 bun install
 desktop/scripts/make-codesign-cert.sh   # once: stable signature, so macOS keeps its permissions
 bun run desktop                         # builds desktop/build/WorkPulse.app and opens it

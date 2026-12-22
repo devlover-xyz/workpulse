@@ -51,6 +51,7 @@ rsync -az --delete -e "ssh ${SSH_OPTS[*]}" \
   --exclude node_modules --exclude .git --exclude data --exclude desktop --exclude backups \
   --exclude 'e2e/.data' --exclude 'e2e/test-results' --exclude 'e2e/playwright-report' \
   --exclude web/dist --exclude .env --exclude .deploy.conf \
+  --exclude site --exclude docs --exclude .github \
   ./ "$TARGET:$APP_DIR/"
 
 echo "==> Building and starting the container"

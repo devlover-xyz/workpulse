@@ -6,7 +6,7 @@ seriously.
 ## Reporting a vulnerability
 
 Please **do not open a public issue**. Report it privately through
-[GitHub security advisories](https://github.com/amanahcodeworks/workpulse/security/advisories/new),
+[GitHub security advisories](https://github.com/devlover-xyz/workpulse/security/advisories/new),
 with the steps to reproduce it and the version (Docker image tag or git commit).
 
 We aim to answer within a week, and to release a fix before the details are made public.

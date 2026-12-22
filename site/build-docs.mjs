@@ -6,8 +6,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Marked } from 'marked';
 
-const SITE = 'https://amanahcodeworks.github.io/workpulse/';
-const REPO = 'https://github.com/amanahcodeworks/workpulse';
+const SITE = 'https://devlover-xyz.github.io/workpulse/';
+const REPO = 'https://github.com/devlover-xyz/workpulse';
 const PAGES = [
   { file: 'installation.md', slug: 'installation', title: 'Install the WorkPulse server', nav: 'Installation',
     description: 'Install the open-source WorkPulse time tracker on your own server with Docker, Docker Compose or Bun: MySQL, HTTPS with Nginx, backups and upgrades.' },
@@ -142,7 +142,7 @@ fs.writeFileSync(path.join(out, 'index.html'), page({
 <h2 id="quick-start">Quick start</h2>
 <pre><code>docker run -d --name workpulse -p 4000:4000 \\
   -e JWT_SECRET="$(openssl rand -hex 32)" \\
-  -v workpulse-data:/data ghcr.io/amanahcodeworks/workpulse</code></pre>
+  -v workpulse-data:/data ghcr.io/devlover-xyz/workpulse</code></pre>
 <p>Open <code>http://localhost:4000</code>, choose <b>Create a workspace</b>, add projects and members, then install the <a href="desktop-app/">desktop app</a>.</p>`,
 }));
 

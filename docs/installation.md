@@ -40,7 +40,7 @@ docker run -d --name workpulse \
   -e JWT_SECRET="$(openssl rand -hex 32)" \
   -v workpulse-data:/data \
   --restart unless-stopped \
-  ghcr.io/amanahcodeworks/workpulse
+  ghcr.io/devlover-xyz/workpulse
 ```
 
 Open **http://localhost:4000**. The image runs in production mode, so `JWT_SECRET` is required: it
@@ -59,7 +59,7 @@ front, optional LiveKit). For a simple start, create a folder with these two fil
 # docker-compose.yml
 services:
   workpulse:
-    image: ghcr.io/amanahcodeworks/workpulse:latest
+    image: ghcr.io/devlover-xyz/workpulse:latest
     restart: unless-stopped
     ports: ["4000:4000"]          # use "127.0.0.1:4000:4000" when Nginx runs on the same host
     environment:
@@ -84,7 +84,7 @@ docker compose logs -f workpulse
 ## Option 3: From source with Bun
 
 ```bash
-git clone https://github.com/amanahcodeworks/workpulse
+git clone https://github.com/devlover-xyz/workpulse
 cd workpulse
 bun install
 bun run seed      # optional: demo organization (demo@workpulse.test / password123)
@@ -203,7 +203,7 @@ Back up the database **and** the screenshots.
 ## Upgrading
 
 ```bash
-docker pull ghcr.io/amanahcodeworks/workpulse
+docker pull ghcr.io/devlover-xyz/workpulse
 docker stop workpulse && docker rm workpulse
 # run the same docker run command again (same JWT_SECRET, same volume)
 ```
@@ -221,5 +221,5 @@ then restart. Database changes are applied automatically on start. Back up first
 | Desktop app cannot sign in | Use the full URL with `https://`, and check `https://your-server/api/health` returns `{"ok":true}`. |
 | Meetings page says meetings are not enabled | Set the three `LIVEKIT_*` variables, see [Video meetings](configuration.md#video-meetings-optional). |
 
-Still stuck? [Open an issue](https://github.com/amanahcodeworks/workpulse/issues) with the server log
+Still stuck? [Open an issue](https://github.com/devlover-xyz/workpulse/issues) with the server log
 (`docker logs workpulse`), with passwords and tokens removed.

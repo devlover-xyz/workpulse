@@ -17,7 +17,7 @@ syncs later.
 You need Xcode 15.3 or newer (Swift 5.10) and [Bun](https://bun.sh).
 
 ```bash
-git clone https://github.com/amanahcodeworks/workpulse
+git clone https://github.com/devlover-xyz/workpulse
 cd workpulse
 bun install
 

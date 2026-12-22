@@ -22,7 +22,7 @@ site/     the website (GitHub Pages)
 You need [Bun](https://bun.sh) 1.2+, and for the desktop app macOS 14+ with Xcode 15.3+.
 
 ```bash
-git clone https://github.com/amanahcodeworks/workpulse
+git clone https://github.com/devlover-xyz/workpulse
 cd workpulse
 bun install
 bun run seed          # demo organization: demo@workpulse.test / password123

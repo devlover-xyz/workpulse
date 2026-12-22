@@ -1,8 +1,8 @@
 blank_issues_enabled: false
 contact_links:
   - name: Documentation
-    url: https://amanahcodeworks.github.io/workpulse/docs/
+    url: https://devlover-xyz.github.io/workpulse/docs/
     about: Installation, configuration and the desktop app.
   - name: Security issue
-    url: https://github.com/amanahcodeworks/workpulse/security/advisories/new
+    url: https://github.com/devlover-xyz/workpulse/security/advisories/new
     about: Please report vulnerabilities privately, not in a public issue.

@@ -9,3 +9,6 @@ web/dist
 .env
 *.db
 *.db-*
+site
+docs
+.github
