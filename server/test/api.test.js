@@ -662,6 +662,8 @@ test('dashboard shows presence and weekly limit alerts', async () => {
   const full = await call('GET', `/dashboard${q}&week_to=${iso(now + 2 * 24 * H)}&month_from=${iso(now - 40 * 24 * H)}`, { token: owner.token });
   assert.equal(full.status, 200);
   assert.equal(full.data.week_days.length, 9);
+  assert.equal(full.data.days.reduce((t, d) => t + d.seconds, 0), full.data.totals.seconds);
+  assert.ok(full.data.projects.some((p) => p.name === 'Mobile App'));
   for (const d of full.data.week_days) assert.equal(d.tracked_seconds + d.manual_seconds, d.seconds);
   assert.ok(full.data.month_totals.seconds >= full.data.week_totals.seconds);
   assert.ok(full.data.week_projects.some((p) => p.name === 'Mobile App'));

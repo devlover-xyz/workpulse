@@ -1,6 +1,6 @@
 const { randomUUID } = require('crypto');
 const { test, expect } = require('@playwright/test');
-const { call, createOrg, uiLogin } = require('./helpers');
+const { call, createOrg, uiLogin, localDate } = require('./helpers');
 
 const H = 3600 * 1000;
 const iso = (ms) => new Date(ms).toISOString();
@@ -32,10 +32,10 @@ test('dashboard: week split tracked / manual, projects, latest time, apps and wh
     await uiLogin(page, env[who].user.email);
 
     await expect(page.getByRole('progressbar', { name: 'Week progress', exact: true })).toBeVisible();
-    const projects = page.getByRole('list', { name: 'Projects this week' });
+    const projects = page.getByRole('list', { name: 'Projects in period' });
     await expect(projects).toContainText('Website Redesign');
     await expect(projects).toContainText('1h 30m');
-    await expect(page.getByRole('list', { name: 'Top apps today' })).toContainText('Visual Studio Code');
+    await expect(page.getByRole('list', { name: 'Top apps' })).toContainText('Visual Studio Code');
     await expect(page.getByRole('table', { name: 'Latest time' })).toContainText('Client call');
     await expect(page.getByRole('list', { name: 'Needs attention' })).toContainText('Offline planning');
     await expect(page.getByTestId('pending-count')).toHaveText('1');
@@ -49,6 +49,33 @@ test('dashboard: week split tracked / manual, projects, latest time, apps and wh
       await expect(page.getByText('waiting for approval')).toBeVisible();
     }
     if (process.env.WEB_SHOTS) await page.screenshot({ path: `${process.env.WEB_SHOTS}/dashboard-${who}.png`, fullPage: true });
+
+    // Another day, through the URL: the day of the approved manual hour.
+    const day = localDate(new Date(now - 25.5 * H));
+    await page.goto(`/?from=${day}&to=${day}`);
+    await expect(page.getByTestId('period-total')).toHaveText('1h 00m');
+    const latest = page.getByRole('table', { name: 'Latest time' });
+    await expect(latest).toContainText('Client call');
+    await expect(latest).not.toContainText('Tracker');
+
+    // The picker: a preset, then two days clicked on the calendar.
+    const field = page.getByRole('button', { name: 'Date range' });
+    await field.click();
+    const pop = page.getByRole('dialog', { name: 'Choose dates' });
+    if (process.env.WEB_SHOTS) await page.screenshot({ path: `${process.env.WEB_SHOTS}/dashboard-picker-${who}.png` });
+    await pop.getByRole('button', { name: 'Today', exact: true }).click();
+    await expect(pop).toBeHidden();
+    await expect(page.getByTestId('period-total')).toHaveText('1h 30m');
+    await expect(page.getByRole('button', { name: 'Next period' })).toBeDisabled();
+    await field.click();
+    const label = (d) => page.evaluate((x) => new Date(`${x}T12:00`).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' }), d);
+    await pop.getByRole('button', { name: await label(localDate(new Date(now))), exact: true }).first().click();
+    await pop.getByRole('button', { name: await label(day), exact: true }).first().click();
+    await expect(page).toHaveURL(new RegExp(`from=${day}&to=${localDate(new Date(now))}`));
+    await expect(page.getByTestId('period-total')).toHaveText('2h 30m');
+    // Previous period moves back by the same length.
+    await page.getByRole('button', { name: 'Previous period' }).click();
+    await expect(page).not.toHaveURL(new RegExp(`to=${localDate(new Date(now))}`));
     await ctx.close();
   }
 });

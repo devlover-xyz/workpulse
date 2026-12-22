@@ -189,7 +189,8 @@ export function reportRoutes() {
     const scope = await userScope(c, null, 'e.user_id');
     const today = await computeSummary(db, { scope, from, to, tz });
     const week = await computeSummary(db, { scope, from: weekFrom, to: weekTo, tz });
-    const month = monthFrom ? await computeSummary(db, { scope, from: monthFrom, to: weekTo > to ? weekTo : to, tz }) : null;
+    const monthTo = q.month_to ? toIso(q.month_to, 'month_to') : (weekTo > to ? weekTo : to);
+    const month = monthFrom ? await computeSummary(db, { scope, from: monthFrom, to: monthTo, tz }) : null;
     const settings = orgSettings(c.get('org'));
     const weekByUser = new Map(week.byMember.map((m) => [m.user_id, m]));
     const users = await db.all(
@@ -265,6 +266,9 @@ export function reportRoutes() {
       week_totals: week.totals,
       week_by_day: week.byDay,
       week_days: week.byDayDetail,
+      // The selected period (from..to) by day and by project.
+      days: today.byDayDetail,
+      projects: today.byProject.slice(0, 10),
       week_projects: week.byProject.slice(0, 8),
       month_totals: month ? month.totals : null,
       weekly_limit_hours: me2?.weekly_limit_hours ?? settings.weeklyLimitHours,

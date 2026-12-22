@@ -1,12 +1,13 @@
 import { useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { useSession } from '../App.jsx';
 import { api, qs, screenshotUrl } from '../lib/api.js';
 import {
-  addDays, localDateStr, monthStart, range, weekStart, tz, fmtDuration, fmtMoney, fmtTime, fmtDate, timeAgo,
+  addDays, localDateStr, monthEnd, monthStart, parseLocalDate, range, weekStart, tz, fmtDuration, fmtMoney, fmtTime, fmtDate, timeAgo,
 } from '../lib/time.js';
 import { Activity, Badge, Empty, ErrorBox, PageHeader, Stat, useAsync } from '../components/ui.jsx';
+import DateRangePicker, { presetFor } from '../components/DateRangePicker.jsx';
 
 const pct = (part, whole) => (whole > 0 ? Math.min(100, Math.round((100 * part) / whole)) : 0);
 
@@ -29,52 +30,122 @@ function StatusLine({ m }) {
   );
 }
 
+
+/** Days of the period grouped for the chart: by day up to a month, by week up to ~4 months, else by month. */
+function buckets(days) {
+  const unit = days.length <= 31 ? 'day' : days.length <= 124 ? 'week' : 'month';
+  const map = new Map();
+  for (const d of days) {
+    const key = unit === 'day' ? d.date : unit === 'week' ? weekStart(d.date) : d.date.slice(0, 7);
+    const b = map.get(key) || { key, tracked: 0, manual: 0 };
+    b.tracked += d.tracked_seconds;
+    b.manual += d.manual_seconds;
+    map.set(key, b);
+  }
+  const label = (k) => (unit === 'day' ? fmtDate(k)
+    : unit === 'week' ? `Wk ${parseLocalDate(k).toLocaleDateString([], { day: 'numeric', month: 'short' })}`
+      : parseLocalDate(`${k}-01`).toLocaleDateString([], { month: 'short', year: '2-digit' }));
+  return {
+    unit,
+    rows: [...map.values()].map((b) => ({ day: label(b.key), tracked: +(b.tracked / 3600).toFixed(2), manual: +(b.manual / 3600).toFixed(2) })),
+  };
+}
+
+const DAY_MS = 86400000;
+const spanDays = (from, to) => Math.round((parseLocalDate(to) - parseLocalDate(from)) / DAY_MS) + 1;
+
+/** Moves a period back or forward by its own length (whole months and years by a month or a year). */
+function shiftPeriod({ from, to }, dir) {
+  const wholeMonth = from === monthStart(from) && to === monthEnd(from);
+  const wholeYear = from.endsWith('-01-01') && to === `${from.slice(0, 4)}-12-31`;
+  if (wholeYear) {
+    const y = String(Number(from.slice(0, 4)) + dir);
+    return { from: `${y}-01-01`, to: `${y}-12-31` };
+  }
+  if (wholeMonth) {
+    const m = monthStart(dir < 0 ? addDays(from, -1) : addDays(to, 1));
+    return { from: m, to: monthEnd(m) };
+  }
+  const n = spanDays(from, to) * dir;
+  return { from: addDays(from, n), to: addDays(to, n) };
+}
+
+const isDate = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s);
+
 export default function Dashboard() {
   const { user, isManager } = useSession();
-  const today = localDateStr();
-  const week = weekStart(today);
+  // The period shown: this week by default, or ?from=&to= (so a period can be bookmarked).
+  const [params, setParams] = useSearchParams();
+  const realToday = localDateStr();
+  const thisWeekRange = { from: weekStart(realToday), to: addDays(weekStart(realToday), 6) };
+  const period = isDate(params.get('from')) && isDate(params.get('to')) && params.get('from') <= params.get('to')
+    ? { from: params.get('from'), to: params.get('to') }
+    : thisWeekRange;
+  const setPeriod = (p) => setParams(
+    p.from === thisWeekRange.from && p.to === thisWeekRange.to ? {} : { from: p.from, to: p.to },
+    { replace: true },
+  );
+  const preset = presetFor(period, realToday);
+  const sameYear = period.from.slice(0, 4) === realToday.slice(0, 4) && period.to.slice(0, 4) === realToday.slice(0, 4);
+  const short = (d) => (sameYear ? fmtDate(d) : parseLocalDate(d).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' }));
+  const periodName = preset ? preset.label : period.from === period.to ? short(period.from) : `${short(period.from)} – ${short(period.to)}`;
+  const periodWord = preset ? preset.label.toLowerCase() : periodName;
+  const isTodayOnly = period.from === realToday && period.to === realToday;
+  const live = period.from <= realToday && period.to >= realToday;
+
   const { data, error, reload } = useAsync(() => {
-    const r = range(today);
+    const week = weekStart(realToday);
     return api(`/dashboard${qs({
-      ...r,
+      ...range(period.from, period.to),
       week_from: range(week).from,
       week_to: range(addDays(week, 6)).to,
-      month_from: range(monthStart(today)).from,
       tz: tz(),
     })}`);
-  }, [today]);
+  }, [period.from, period.to]);
 
   useEffect(() => {
+    if (!live) return undefined;
     const t = setInterval(reload, 30000); // live-ish presence
     return () => clearInterval(t);
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [live, period.from, period.to]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (error) return <ErrorBox error={error} />;
-  if (!data) return <div className="muted">Loading…</div>;
+  const header = (
+    <PageHeader
+      title={isManager ? 'Team dashboard' : `Hi, ${user.name.split(' ')[0]}`}
+      subtitle={new Date().toLocaleDateString([], { dateStyle: 'full' })}
+    >
+      <div className="date-nav" role="group" aria-label="Dashboard period">
+        <button className="btn" onClick={() => setPeriod(shiftPeriod(period, -1))} aria-label="Previous period">‹</button>
+        <DateRangePicker value={period} onChange={setPeriod} />
+        <button className="btn" onClick={() => setPeriod(shiftPeriod(period, 1))} disabled={period.to >= realToday} aria-label="Next period">›</button>
+      </div>
+      {data && (isManager ? (
+        <span className="pill"><span className={`status ${data.online_count ? 'online' : ''}`}>{data.online_count} of {data.members.length} working now</span></span>
+      ) : data.members.find((m) => m.user_id === user.id) && <span className="pill"><StatusLine m={data.members.find((m) => m.user_id === user.id)} /></span>)}
+    </PageHeader>
+  );
+
+  if (error) return <>{header}<ErrorBox error={error} /></>;
+  if (!data) return <>{header}<div className="muted">Loading…</div></>;
 
   const t = data.totals;
   const wk = data.week_totals;
-  const month = data.month_totals || wk;
-  const days = data.week_days || data.week_by_day.map((d) => ({ ...d, tracked_seconds: d.seconds, manual_seconds: 0 }));
-  const chart = days.map((d) => ({
-    day: fmtDate(d.date),
-    tracked: +(d.tracked_seconds / 3600).toFixed(2),
-    manual: +(d.manual_seconds / 3600).toFixed(2),
-    isToday: d.date === today,
-  }));
-  const daysWorked = days.filter((d) => d.seconds > 0 && d.date <= today).length;
+  const days = data.days || [];
+  const chart = buckets(days);
+  const daysWorked = days.filter((d) => d.seconds > 0).length;
   const me = data.members.find((m) => m.user_id === user.id);
   const limit = isManager
     ? data.members.reduce((s, m) => s + (m.weekly_limit_hours || 0), 0)
     : data.weekly_limit_hours ?? me?.weekly_limit_hours ?? 40;
   const showMoney = isManager ? data.members.some((m) => m.hourly_rate > 0) : data.hourly_rate > 0;
-  const projectsTotal = (data.week_projects || []).reduce((s, p) => s + p.seconds, 0);
+  const projects = data.projects || [];
+  const projectsTotal = projects.reduce((s, p) => s + p.seconds, 0);
 
   // Things that need someone's attention.
   const overLimit = data.members.filter((m) => m.over_limit);
   const pending = data.pending_entries || [];
   // Members who usually work but have nothing today (owners and managers who never track are left out).
-  const noTimeToday = isManager
+  const noTimeToday = isManager && isTodayOnly
     ? data.members.filter((m) => m.active && !m.online && m.today_seconds === 0 && (m.role === 'member' || m.week_seconds > 0))
     : [];
   const attention = pending.length > 0 || overLimit.length > 0 || noTimeToday.length > 0;
@@ -82,38 +153,31 @@ export default function Dashboard() {
 
   return (
     <>
-      <PageHeader
-        title={isManager ? 'Team dashboard' : `Hi, ${user.name.split(' ')[0]}`}
-        subtitle={new Date().toLocaleDateString([], { dateStyle: 'full' })}
-      >
-        {isManager ? (
-          <span className="pill"><span className={`status ${data.online_count ? 'online' : ''}`}>{data.online_count} of {data.members.length} working now</span></span>
-        ) : me && <span className="pill"><StatusLine m={me} /></span>}
-      </PageHeader>
+      {header}
 
       <div className="stats-grid">
         <Stat
-          label="Worked today"
-          value={fmtDuration(t.seconds)}
-          hint={`${t.manual_seconds ? `${fmtDuration(t.tracked_seconds)} tracked · ${fmtDuration(t.manual_seconds)} manual` : 'all tracked'}${isManager ? ' · whole team' : ''}`}
+          label={`Worked · ${periodName}`}
+          value={<span data-testid="period-total">{fmtDuration(t.seconds)}</span>}
+          hint={`${t.manual_seconds ? `${fmtDuration(t.tracked_seconds)} tracked · ${fmtDuration(t.manual_seconds)} manual` : t.seconds ? 'all tracked' : 'no time'}${isManager ? ' · whole team' : ''}`}
         />
         <Stat
-          label="This week"
+          label="Daily average"
+          value={fmtDuration(daysWorked ? t.seconds / daysWorked : 0)}
+          hint={`${daysWorked} of ${spanDays(period.from, period.to)} day${spanDays(period.from, period.to) === 1 ? '' : 's'} with time`}
+        />
+        <Stat
+          label="This week vs limit"
           value={<>{fmtDuration(wk.seconds)} <span className="muted stat-of">/ {limit}h</span></>}
-          hint={<><Meter value={wk.seconds} max={limit * 3600} label="Week progress" />{pct(wk.seconds, limit * 3600)}% of the weekly limit · {daysWorked} day{daysWorked === 1 ? '' : 's'} worked</>}
-        />
-        <Stat
-          label="This month"
-          value={fmtDuration(month.seconds)}
-          hint={`${fmtDuration(month.manual_seconds)} of it manual`}
+          hint={<><Meter value={wk.seconds} max={limit * 3600} label="Week progress" />{pct(wk.seconds, limit * 3600)}% of the weekly limit</>}
         />
         <Stat
           label="Avg. activity"
           value={<Activity pct={t.activity_pct} />}
-          hint={<>today · this week <Activity pct={wk.activity_pct} /></>}
+          hint={`${periodWord} · tracked time only`}
         />
         {showMoney && (
-          <Stat label="Earnings this week" value={fmtMoney(wk.earnings, data.currency)} hint={`today ${fmtMoney(t.earnings, data.currency)} · month ${fmtMoney(month.earnings, data.currency)}`} />
+          <Stat label={`Earnings · ${periodName}`} value={fmtMoney(t.earnings, data.currency)} hint={`this week ${fmtMoney(wk.earnings, data.currency)}`} />
         )}
         <Stat
           label="Pending manual time"
@@ -126,16 +190,16 @@ export default function Dashboard() {
       <div className="grid-2 wide-left">
         <section className="card">
           <div className="card-head">
-            <h2>Hours this week</h2>
+            <h2>Hours · {periodName}</h2>
             <span className="muted small">
-              {fmtDate(week)} – {fmtDate(addDays(week, 6))} · avg {fmtDuration(daysWorked ? wk.seconds / daysWorked : 0)} per day worked
+              {short(period.from)} – {short(period.to)}{chart.unit !== 'day' && ` · per ${chart.unit}`}
             </span>
           </div>
           <div style={{ height: 240 }}>
             <ResponsiveContainer>
-              <BarChart data={chart}>
+              <BarChart data={chart.rows}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border)" />
-                <XAxis dataKey="day" tick={{ fontSize: 12, fill: 'var(--muted)' }} />
+                <XAxis dataKey="day" tick={{ fontSize: 12, fill: 'var(--muted)' }} interval="preserveStartEnd" minTickGap={8} />
                 <YAxis tick={{ fontSize: 12, fill: 'var(--muted)' }} unit="h" allowDecimals={false} />
                 <Tooltip
                   cursor={{ fill: 'var(--gray-soft)' }}
@@ -151,10 +215,10 @@ export default function Dashboard() {
         </section>
 
         <section className="card">
-          <h2>Projects this week</h2>
-          {data.week_projects?.length ? (
-            <ul className="bars" aria-label="Projects this week">
-              {data.week_projects.map((p) => (
+          <h2>Projects · {periodName}</h2>
+          {projects.length ? (
+            <ul className="bars" aria-label="Projects in period">
+              {projects.map((p) => (
                 <li key={p.project_id || 'none'}>
                   <div className="bars-row">
                     <span><span className="dot" style={{ background: p.color }} />{p.name}</span>
@@ -164,14 +228,14 @@ export default function Dashboard() {
                 </li>
               ))}
             </ul>
-          ) : <Empty>No time this week yet.</Empty>}
+          ) : <Empty>No time in this period.</Empty>}
         </section>
       </div>
 
       <div className="grid-2 wide-left">
         <section className="card">
           <div className="card-head">
-            <h2>Latest time</h2>
+            <h2>Latest time{live ? '' : ` up to ${short(period.to)}`}</h2>
             <Link className="small" to="/timesheets">View all →</Link>
           </div>
           {data.recent_entries?.length ? (
@@ -201,11 +265,11 @@ export default function Dashboard() {
 
         <section className="card">
           <div className="card-head">
-            <h2>Apps &amp; websites today</h2>
+            <h2>Apps &amp; websites · {periodName}</h2>
             <Link className="small" to="/apps">Details →</Link>
           </div>
           {data.top_apps?.length || data.top_sites?.length ? (
-            <ul className="bars" aria-label="Top apps today">
+            <ul className="bars" aria-label="Top apps">
               {[...(data.top_apps || []).map((a) => ({ name: a.app, seconds: a.seconds, kind: 'app' })),
                 ...(data.top_sites || []).slice(0, 3).map((s) => ({ name: s.domain, seconds: s.seconds, kind: 'site' }))]
                 .map((a, i, all) => (
@@ -218,7 +282,7 @@ export default function Dashboard() {
                   </li>
                 ))}
             </ul>
-          ) : <Empty>No app usage recorded today.</Empty>}
+          ) : <Empty>No app usage recorded in this period.</Empty>}
         </section>
       </div>
 
@@ -278,8 +342,8 @@ export default function Dashboard() {
         <table className="table" aria-label="Team members">
           <thead>
             <tr>
-              <th>Member</th><th>Status</th><th>Today</th><th>This week</th><th>Activity</th>
-              {showMoney && <th>Earned this week</th>}
+              <th>Member</th><th>Status</th><th>{periodName}</th><th>This week</th><th>Activity</th>
+              {showMoney && <th>Earned · {periodName}</th>}
               <th />
             </tr>
           </thead>
@@ -301,7 +365,7 @@ export default function Dashboard() {
                   <Activity pct={m.activity_pct} />
                   {m.week_activity_pct !== null && m.week_activity_pct !== undefined && <span className="muted small"> · week {m.week_activity_pct}%</span>}
                 </td>
-                {showMoney && <td>{fmtMoney(m.week_earnings, data.currency)}</td>}
+                {showMoney && <td>{fmtMoney(m.earnings, data.currency)}</td>}
                 <td><Link to={`/timeline?user=${m.user_id}`}>Timeline →</Link></td>
               </tr>
             ))}
