@@ -22,9 +22,13 @@ export default function Download() {
             <span className="muted small">build {latest.build}{latest.publishedAt ? ` · ${new Date(latest.publishedAt).toLocaleDateString()}` : ''}</span>
           </p>
         ) : (
-          <p className="muted">No release published yet. Build it locally with <code>bun run desktop</code>.</p>
+          <p>
+            <a className="btn primary" href="https://github.com/devlover-xyz/workpulse/releases/latest/download/WorkPulse.zip">Download WorkPulse for Mac</a>{' '}
+            <span className="muted small">latest release on GitHub</span>
+          </p>
         )}
-        <p>Unzip and move <strong>WorkPulse.app</strong> to <em>Applications</em>. The first time, right-click it → <strong>Open</strong> (the app is not notarised by Apple).</p>
+        <p>Unzip and move <strong>WorkPulse.app</strong> to <em>Applications</em>, then open it. The app is not notarised by Apple, so the first time macOS blocks it: open <strong>System Settings → Privacy &amp; Security</strong> and click <strong>Open Anyway</strong>.</p>
+        <p className="muted">Requires macOS 14 or newer on Apple silicon. On Windows or Linux, use this dashboard in the browser to add time manually.</p>
         {latest?.notes && <p className="muted">What's new: {latest.notes}</p>}
         <h2>2. Sign in</h2>
         <p>Click the WorkPulse icon in the menu bar and sign in with this server URL and your WorkPulse email/password:</p>

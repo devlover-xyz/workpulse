@@ -34,9 +34,9 @@
   "description": "Open-source, self-hosted employee time tracker with a native macOS menu bar app, activity levels, optional blurred screenshots, timesheets, kanban boards, reports and video meetings.",
   "applicationCategory": "BusinessApplication",
   "applicationSubCategory": "Time tracking",
-  "operatingSystem": "macOS 14+ (desktop tracker); any modern browser (dashboard); Linux, macOS or Windows server with Docker or Bun",
+  "operatingSystem": "macOS 14+ on Apple silicon (desktop tracker); any modern browser (dashboard); Linux, macOS or Windows server with Docker or Bun",
   "url": "https://devlover-xyz.github.io/workpulse/",
-  "downloadUrl": "https://github.com/devlover-xyz/workpulse",
+  "downloadUrl": "https://github.com/devlover-xyz/workpulse/releases/latest",
   "installUrl": "https://devlover-xyz.github.io/workpulse/docs/",
   "softwareVersion": "1.5.8",
   "license": "https://opensource.org/licenses/MIT",
@@ -184,6 +184,13 @@
   pre.solo { border-radius: 12px; }
   .c { color: #6f6b94; } .k { color: #a5b4fc; } .s { color: #f9c88b; }
   .panel[hidden] { display: none; }
+  .dl { background: #07061a; border: 1px solid var(--line); border-radius: 0 12px 12px 12px; padding: 8px 20px 16px; }
+  .dl .os { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 0; border-bottom: 1px solid var(--line); }
+  .dl .os b { display: block; font-size: 16px; }
+  .dl .os span { color: var(--muted); font-size: 14px; }
+  .dl .os .btn { flex: none; padding: 9px 16px; font-size: 14px; }
+  .dl .note { color: var(--muted); font-size: 13.5px; margin: 14px 0 0; }
+  .split > div { min-width: 0; }
   .steps { counter-reset: s; display: grid; gap: 12px; margin: 30px 0 0; padding: 0; list-style: none; }
   .steps li { counter-increment: s; display: grid; grid-template-columns: 34px 1fr; gap: 12px; color: var(--muted); }
   .steps li::before { content: counter(s); width: 30px; height: 30px; border-radius: 50%; background: var(--card); border: 1px solid var(--line); color: var(--text); display: grid; place-items: center; font-weight: 700; font-size: 14px; }
@@ -208,7 +215,7 @@
     .tour .item:nth-child(even) .txt { order: 0; }
     nav .links a:not(.gh) { display: none; }
   }
-  @media (max-width: 560px) { .grid, .privacy { grid-template-columns: 1fr; } header { padding-top: 56px; } }
+  @media (max-width: 560px) { .dl .os { flex-direction: column; align-items: flex-start; gap: 10px; } .grid, .privacy { grid-template-columns: 1fr; } header { padding-top: 56px; } }
 </style>
 </head>
 <body>
@@ -406,7 +413,7 @@
   <div class="wrap">
     <div class="eyebrow">Install</div>
     <h2>Running on your server in minutes.</h2>
-    <p class="sub">Start the server, create your workspace in the browser, add the team, and install the Mac app. The <a href="docs/">installation guide</a> covers HTTPS, MySQL, backups, updates and meetings.</p>
+    <p class="sub">Start the server, create your workspace in the browser, add the team, and download the Mac app. The <a href="docs/">installation guide</a> covers HTTPS, MySQL, backups, updates and meetings.</p>
     <div class="split">
       <div>
         <div class="tabs" role="tablist" aria-label="Server installation">
@@ -440,24 +447,29 @@
 <span class="k">bun</span> run start     <span class="c"># http://localhost:4000</span></pre>
       </div>
       <div>
-        <div class="tabs"><button class="tab active" type="button" style="cursor:default">Mac app (macOS 14+, Xcode)</button></div>
-        <pre><span class="c"># in your clone, after bun install</span>
-<span class="c"># once: a stable signing identity, so macOS keeps</span>
-<span class="c"># the Screen Recording permission across updates</span>
-desktop/scripts/make-codesign-cert.sh
-
-<span class="c"># build WorkPulse.app and open it</span>
-<span class="k">bun</span> run desktop
-
-<span class="c"># copy to Applications for daily use</span>
-<span class="k">cp</span> -R desktop/build/WorkPulse.app /Applications/</pre>
+        <div class="tabs"><button class="tab active" type="button" style="cursor:default">Desktop app</button></div>
+        <div class="dl">
+          <div class="os">
+            <div><b>macOS</b><span>Menu bar tracker · macOS 14 or newer · Apple silicon (M1 or later)</span></div>
+            <a class="btn primary" href="https://github.com/devlover-xyz/workpulse/releases/latest/download/WorkPulse.zip">Download for Mac</a>
+          </div>
+          <div class="os">
+            <div><b>Windows</b><span>Use the dashboard in any browser: manual time, timesheets, boards, meetings. Desktop tracker planned.</span></div>
+            <a class="btn ghost" href="docs/desktop-app/#windows-and-linux">Use in browser</a>
+          </div>
+          <div class="os">
+            <div><b>Linux</b><span>Use the dashboard in any browser: manual time, timesheets, boards, meetings. Desktop tracker planned.</span></div>
+            <a class="btn ghost" href="docs/desktop-app/#windows-and-linux">Use in browser</a>
+          </div>
+          <p class="note">Unzip, move <b>WorkPulse.app</b> to Applications and open it. The first time, macOS says it cannot verify the app (it is not notarized): open <b>System Settings → Privacy &amp; Security</b> and click <b>Open Anyway</b>. <a href="docs/desktop-app/#install">Install guide</a> · <a href="https://github.com/devlover-xyz/workpulse/releases">All releases</a> · <a href="docs/desktop-app/#build-from-source">Build from source</a></p>
+        </div>
       </div>
     </div>
     <ol class="steps">
       <li><span><b>Create your workspace.</b> Open the server in a browser and choose <i>Create a workspace</i>. You become its owner.</span></li>
       <li><span><b>Add projects and people.</b> Create projects with colours and clients, then add members with a role, hourly rate, weekly limit and a temporary password.</span></li>
       <li><span><b>Set the policy.</b> Screenshot interval and blur, idle timeout, app and website tracking, manual time approval, currency.</span></li>
-      <li><span><b>Install the tracker.</b> Each member signs in to the Mac app with your server URL. The <i>Desktop app</i> page of the dashboard shows the URL and download link.</span></li>
+      <li><span><b>Install the tracker.</b> Each member downloads the Mac app and signs in with your server URL, which the <i>Desktop app</i> page of the dashboard shows. On Windows and Linux the team works in the browser.</span></li>
     </ol>
   </div>
 </section>

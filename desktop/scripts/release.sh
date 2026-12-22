@@ -1,7 +1,8 @@
 #!/bin/bash
 # Publishes a new desktop version for OTA updates.
 #   desktop/scripts/release.sh 1.2.0 "What's new in this version"
-# Then run `bun run deploy` to upload it to workpulse.amanahworks.com.
+# Then run `bun run deploy` to upload it to workpulse.amanahworks.com. It is also uploaded to
+# GitHub Releases when the GitHub CLI is signed in (WP_GITHUB_RELEASE=0 skips that).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 NEW_VERSION="${1:?usage: release.sh <version> [notes]}"
@@ -24,3 +25,6 @@ cp "$DEST/$ZIP" "$DEST/WorkPulse.zip"   # stable link for first-time downloads
 "$(swift build -c release --show-bin-path)/WorkPulseRelease" sign --key "$KEY" --archive "$DEST/$ZIP" \
   --version "$NEW_VERSION" --build "$BUILD" --url "$BASE_URL/$ZIP" --notes "$NOTES" > "$DEST/latest.json"
 echo "Release $NEW_VERSION (build $BUILD) prepared in web/public/downloads. Publish it with: bun run deploy"
+if [ "${WP_GITHUB_RELEASE:-1}" != "0" ]; then
+  ./scripts/github-release.sh "$NEW_VERSION" "$NOTES" || echo "GitHub release skipped. Later: desktop/scripts/github-release.sh $NEW_VERSION"
+fi

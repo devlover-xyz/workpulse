@@ -30,7 +30,7 @@ Settings and environment variables are listed in [Configuration](configuration.m
 | Server | Docker 24+, **or** [Bun](https://bun.sh) 1.2+ (Node.js 22+ also runs the server) |
 | Machine | 1 vCPU, 1 GB RAM. Plan about 100–300 KB of disk per screenshot |
 | Database | SQLite (built in, default), or MySQL 8 / MariaDB 10.5+ |
-| Desktop tracker | macOS 14 Sonoma or newer. Building it needs Xcode 15.3+ (Swift 5.10) |
+| Desktop tracker | macOS 14 Sonoma or newer on Apple silicon ([download](https://github.com/devlover-xyz/workpulse/releases/latest/download/WorkPulse.zip)). Building it needs Xcode 15.3+ (Swift 5.10) |
 
 ## Option 1: Docker
 
@@ -113,7 +113,7 @@ The server also runs on Node.js 22+: `node server/src/index.js` (build the dashb
    an hourly rate and a weekly limit. Share the email and password with them.
 4. **Settings**: choose the screenshot interval and blur level, the idle timeout, whether apps and
    websites are tracked, whether manual time needs approval, and the currency.
-5. Each member installs the [desktop app](desktop-app.md) and signs in with the server URL, which the
+5. Each member [downloads the desktop app](desktop-app.md#install) and signs in with the server URL, which the
    dashboard's **Desktop app** page shows.
 
 > Anyone who can open the server can create a new workspace. A new workspace is a separate

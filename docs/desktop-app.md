@@ -5,14 +5,40 @@ timer, measures activity, detects idle time, takes the (optionally blurred) scre
 and website domains, and syncs everything to your WorkPulse server. It keeps working offline and
 syncs later.
 
-- [Build and install](#build-and-install)
+- [Install](#install)
+- [Windows and Linux](#windows-and-linux)
+- [Build from source](#build-from-source)
 - [Sign in](#sign-in)
 - [macOS permissions](#macos-permissions)
 - [Give the app to your team](#give-the-app-to-your-team)
 - [Automatic updates for your own builds](#automatic-updates-for-your-own-builds)
 - [Uninstall](#uninstall)
 
-## Build and install
+## Install
+
+You need macOS 14 Sonoma or newer on a Mac with Apple silicon (M1 or later).
+
+1. Download **[WorkPulse.zip](https://github.com/devlover-xyz/workpulse/releases/latest/download/WorkPulse.zip)**
+   from the [latest release](https://github.com/devlover-xyz/workpulse/releases/latest). The
+   dashboard's **Desktop app** page also has a download link.
+2. Open the zip and move **WorkPulse.app** to **Applications**.
+3. Open WorkPulse. The app is signed but not notarized by Apple, so the first time macOS says it
+   cannot verify it. Click **Done**, open **System Settings → Privacy & Security**, scroll down to
+   *"WorkPulse" was blocked* and click **Open Anyway**, then confirm. You only do this once; later
+   updates open normally.
+
+   From a terminal, this does the same: `xattr -dr com.apple.quarantine /Applications/WorkPulse.app`
+
+The WorkPulse icon then appears in the menu bar. Continue with [Sign in](#sign-in).
+
+## Windows and Linux
+
+There is no desktop tracker for Windows or Linux yet. People on those systems open the server's URL
+in a browser and use the dashboard: they add time manually (with approval, if the organization turns
+it on), fill in timesheets, work on boards, read reports and join meetings. Activity levels,
+screenshots and app tracking need the Mac app.
+
+## Build from source
 
 You need Xcode 15.3 or newer (Swift 5.10) and [Bun](https://bun.sh).
 
@@ -66,9 +92,11 @@ reads what you type.
 
 ## Give the app to your team
 
-The simplest way: zip `WorkPulse.app` (`ditto -c -k --keepParent desktop/build/WorkPulse.app
-WorkPulse.zip`) and share the file. Because the app is not notarized by Apple, people open it the
-first time with **right-click → Open**.
+With the official build, send people the
+[download link](https://github.com/devlover-xyz/workpulse/releases/latest/download/WorkPulse.zip) and
+your server URL. With your own build, zip `WorkPulse.app` (`ditto -c -k --keepParent
+desktop/build/WorkPulse.app WorkPulse.zip`) and share the file. Either way the app is not notarized
+by Apple, so people allow it once as described in [Install](#install).
 
 For a download link on your own server and automatic updates, see the next section.
 
@@ -116,6 +144,8 @@ Always build with the same code-signing certificate, or people have to grant Scr
 | `WP_ALLOW_ADHOC` | unset | `1` builds with an ad-hoc signature when no identity exists. |
 | `WP_SIGNING_KEY` | `~/.config/workpulse/update_signing_key` | Private key used by `release.sh`. |
 | `WP_DOWNLOAD_BASE` | the project's server | Base URL of the zip files written into `latest.json`. |
+| `WP_GITHUB_RELEASE` | `1` | `0` skips uploading the release to GitHub Releases. |
+| `WP_GITHUB_REPO` | `devlover-xyz/workpulse` | Repository that receives the release (with `gh` signed in). |
 
 ## Uninstall
 

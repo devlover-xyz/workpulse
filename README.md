@@ -63,15 +63,13 @@ docker run -d --name workpulse \
   ghcr.io/devlover-xyz/workpulse
 ```
 
-Open **http://localhost:4000**, choose **Create a workspace**, add projects and members, then build
-the [Mac app](docs/desktop-app.md):
+Open **http://localhost:4000**, choose **Create a workspace** and add projects and members. Each
+member then downloads the Mac app and signs in with the server URL:
 
-```bash
-git clone https://github.com/devlover-xyz/workpulse && cd workpulse
-bun install
-desktop/scripts/make-codesign-cert.sh   # once: stable signature, so macOS keeps its permissions
-bun run desktop                         # builds desktop/build/WorkPulse.app and opens it
-```
+**[⬇ Download WorkPulse for Mac](https://github.com/devlover-xyz/workpulse/releases/latest/download/WorkPulse.zip)**
+(macOS 14+, Apple silicon). Unzip, move it to Applications and open it; the first time, allow it in
+**System Settings → Privacy & Security → Open Anyway**. On Windows and Linux the team uses the
+dashboard in a browser. See the [desktop app guide](docs/desktop-app.md) to build it from source.
 
 Or run the server from source with [Bun](https://bun.sh) 1.2+:
 
